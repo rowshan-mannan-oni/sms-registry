@@ -1,0 +1,54 @@
+# SMS Registry
+
+Student Management System: Registry module. Built with Next.js (App Router), PostgreSQL and Prisma.
+
+> Work in progress. Full documentation (features, design decisions, demo accounts) will be added here.
+
+## Quick start
+
+**Prerequisites:** Node.js 20.19+ and a PostgreSQL database (Docker recommended).
+
+### 1. Choose your database
+
+- **Have Docker?** Use Option A: one command, no configuration.
+- **Already have PostgreSQL installed?** Use Option B.
+
+**Option A: Docker**
+
+```bash
+cp .env.example .env
+docker compose up -d
+```
+
+`.env.example` already points at this container, so nothing needs editing.
+
+**Option B: your own PostgreSQL (16+)**
+
+```bash
+createdb sms            # or: psql -U postgres -c "CREATE DATABASE sms;"
+cp .env.example .env    # then edit DATABASE_URL with your user, password and port
+```
+
+### 2. Install and run
+
+```bash
+npm install
+npm run dev
+```
+
+Open http://localhost:3000. Check the database connection at http://localhost:3000/api/health.
+
+## Environment variables
+
+| Variable       | Description                  | Example                                                |
+| -------------- | ---------------------------- | ------------------------------------------------------ |
+| `DATABASE_URL` | PostgreSQL connection string | `postgresql://sms:sms@localhost:5432/sms?schema=public` |
+
+## Scripts
+
+| Command             | What it does                                     |
+| ------------------- | ------------------------------------------------ |
+| `npm run dev`       | Start the development server                     |
+| `npm run check`     | Typecheck, lint, format check and unit tests      |
+| `npm run db:up`     | Start the Docker database                        |
+| `npm run db:studio` | Browse the database in Prisma Studio             |

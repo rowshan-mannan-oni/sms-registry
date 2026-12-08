@@ -1,0 +1,11 @@
+// Data model for the SMS Registry module.
+// Models are added in Phase 1. The connection URL lives in prisma.config.ts.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}

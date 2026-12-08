@@ -1,0 +1,48 @@
+# ── Private working notes (not part of the submission) ──
+AI_USAGE.md
+ASSESSMENT.md
+plan.md
+WALKTHROUGH.md
+/SMS_Technical_Assessment_*.pdf
+
+# ── Editor / AI tool files ──
+AGENTS.md
+CLAUDE.md
+.claude/
+.agents/
+.windsurf/
+skills-lock.json
+.vscode/
+.idea/
+
+# ── Environment (never commit credentials) ──
+.env*
+!.env.example
+
+# ── Dependencies ──
+/node_modules
+/.pnp
+.pnp.*
+
+# ── Build output ──
+/.next/
+/out/
+/build
+*.tsbuildinfo
+next-env.d.ts
+
+# ── Generated Prisma client (rebuilt by `prisma generate`) ──
+/src/generated/prisma
+
+# ── Uploaded submission files (local storage) ──
+/uploads/
+
+# ── Testing ──
+/coverage
+
+# ── Misc ──
+.DS_Store
+Thumbs.db
+*.pem
+*.log
+.vercel
