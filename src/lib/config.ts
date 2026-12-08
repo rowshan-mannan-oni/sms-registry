@@ -1,0 +1,34 @@
+// Every business constant lives here, so a policy change is a one-line edit.
+
+export const LOCALE = "en-GB";
+export const TIMEZONE = "Europe/London";
+export const CURRENCY = "GBP";
+
+/** Student IDs look like SMS-2026-0001 (prefix, intake year, sequence). */
+export const STUDENT_NUMBER_PREFIX = "SMS";
+
+/** Classification bands from the brief. Order matters: highest first. */
+export const GRADE_BANDS = [
+  { classification: "DISTINCTION", min: 70 },
+  { classification: "MERIT", min: 60 },
+  { classification: "PASS", min: 40 },
+  { classification: "FAIL", min: 0 },
+] as const;
+
+export const MIN_SCORE = 0;
+export const MAX_SCORE = 100;
+
+/** Plausible age range at enrolment (UK HE: 16+ is rare but possible). */
+export const MIN_ENROLMENT_AGE = 16;
+export const MAX_ENROLMENT_AGE = 100;
+
+// Months are 0-based, as in JavaScript Dates (0 = January).
+
+/** UK academic sessions start in September. */
+export const SESSION_START_MONTH = 8;
+
+/** Tuition for a session falls due on 1 October of its first year... */
+export const TUITION_DUE_MONTH = 9;
+export const TUITION_DUE_DAY = 1;
+/** ...but a late enroller always gets at least this many days to pay. */
+export const LATE_ENROLMENT_PAYMENT_DAYS = 30;

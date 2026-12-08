@@ -33,10 +33,14 @@ cp .env.example .env    # then edit DATABASE_URL with your user, password and po
 
 ```bash
 npm install
+npm run db:deploy   # create the tables
+npm run db:seed     # load demo data (safe to re-run: it resets the data)
 npm run dev
 ```
 
 Open http://localhost:3000. Check the database connection at http://localhost:3000/api/health.
+
+The demo data is generated relative to today's date, so overdue fees, open assessments and upcoming deadlines always look realistic.
 
 ## Environment variables
 
@@ -51,4 +55,6 @@ Open http://localhost:3000. Check the database connection at http://localhost:30
 | `npm run dev`       | Start the development server                     |
 | `npm run check`     | Typecheck, lint, format check and unit tests      |
 | `npm run db:up`     | Start the Docker database                        |
+| `npm run db:seed`   | Reset the demo data                              |
+| `npm test`          | Run the unit tests (business rules)              |
 | `npm run db:studio` | Browse the database in Prisma Studio             |
