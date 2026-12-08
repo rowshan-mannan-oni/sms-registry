@@ -6,7 +6,8 @@ export async function GET() {
   try {
     await db.$queryRaw`SELECT 1`;
     return NextResponse.json({ status: "ok", database: "connected" });
-  } catch {
+  } catch (error) {
+    console.error("Health check failed:", error);
     return NextResponse.json({ status: "error", database: "unreachable" }, { status: 503 });
   }
 }
