@@ -1,0 +1,6 @@
+# Keep LF line endings on every OS, matching Prettier, so `npm run format:check` passes on Windows clones too.
+* text=auto eol=lf
+*.ico binary
+*.png binary
+*.pdf binary
+*.docx binary
