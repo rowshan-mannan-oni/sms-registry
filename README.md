@@ -70,3 +70,8 @@ Every account uses the password **`registry-demo`**.
 | `npm run db:seed`   | Reset the demo data                              |
 | `npm test`          | Run the unit tests (business rules)              |
 | `npm run db:studio` | Browse the database in Prisma Studio             |
+
+## Future scope
+
+- **Email the student their sign-in.** Today staff see a temporary password once, right after enrolling, and hand it over. With an email service, an "Email sign-in link" button would send the student a one-time link (valid for a day, single use) to set their own password. The link is sent instead of the password itself, so no working password ever sits in an inbox. The same button would replace a forgotten password.
+- **Students change their password whenever they like**, from an account page: enter the current password, then the new one. All their other sessions are signed out.
