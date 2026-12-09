@@ -18,7 +18,7 @@ import type {
 } from "@/generated/prisma/enums";
 import { DEMO_PASSWORD } from "@/features/auth/demo";
 import { hashPassword } from "@/features/auth/password";
-import { summariseAccount, tuitionFeePence } from "@/features/fees/rules";
+import { summariseAccount, tuitionDescription, tuitionFeePence } from "@/features/fees/rules";
 import { classify } from "@/features/results/rules";
 import { allocateStudentNumber } from "@/features/students/service";
 import { academicYearFor, formatAcademicYear, sessionStartYear } from "@/features/students/rules";
@@ -29,6 +29,8 @@ const today = todayInLondon();
 const day = (offset: number) => addDays(today, offset);
 /** A deadline at 12:00 UTC, `offset` days from today. */
 const deadline = (offset: number) => new Date(day(offset).getTime() + 12 * 60 * 60 * 1000);
+/** Office hours, 10:30 UTC, for things staff did `offset` days from today. */
+const officeHours = (offset: number) => new Date(day(offset).getTime() + 10.5 * 60 * 60 * 1000);
 
 const currentSession = academicYearFor(today);
 const thisYear = sessionStartYear(currentSession);
@@ -377,23 +379,27 @@ async function main() {
     async (tx) => {
       // Children before parents: foreign keys use ON DELETE RESTRICT.
       await tx.session.deleteMany();
+      await tx.statusChange.deleteMany(); // points at both students and staff users
       await tx.user.deleteMany();
       await tx.mark.deleteMany();
       await tx.submission.deleteMany();
       await tx.assessment.deleteMany();
       await tx.payment.deleteMany();
       await tx.feeCharge.deleteMany();
-      await tx.statusChange.deleteMany();
       await tx.student.deleteMany();
       await tx.studentNumberCounter.deleteMany();
       await tx.module.deleteMany();
       await tx.programme.deleteMany();
 
+      const staffIds: string[] = [];
       for (const s of staff) {
-        await tx.user.create({
+        const user = await tx.user.create({
           data: { ...s, role: "STAFF", passwordHash: await hashPassword(DEMO_PASSWORD) },
         });
+        staffIds.push(user.id);
       }
+      // The Registry officer made every seeded status change.
+      const changedById = staffIds[0];
 
       const programmeIds = new Map<ProgrammeCode, string>();
       for (const p of programmes) {
@@ -432,12 +438,18 @@ async function main() {
         const finalStatus = s.history?.at(-1)?.to ?? "ENROLLED";
 
         const statusChanges = [
-          { fromStatus: null, toStatus: "ENROLLED" as EnrolmentStatus, changedAt: enrolledAt },
+          {
+            fromStatus: null,
+            toStatus: "ENROLLED" as EnrolmentStatus,
+            changedAt: officeHours(-s.enrolledDaysAgo),
+            changedById,
+          },
           ...(s.history ?? []).map((h, i, all) => ({
             fromStatus: (i === 0 ? "ENROLLED" : all[i - 1].to) as EnrolmentStatus,
             toStatus: h.to,
             reason: h.reason,
-            changedAt: day(-h.daysAgo),
+            changedAt: officeHours(-h.daysAgo),
+            changedById,
           })),
         ];
 
@@ -445,7 +457,7 @@ async function main() {
           ...s.tuition.map((t) => ({
             type: "TUITION" as FeeChargeType,
             academicYear: t.academicYear,
-            description: `Tuition fee ${t.academicYear} (${s.feeStatus === "HOME" ? "Home" : "International"})`,
+            description: tuitionDescription(t.academicYear, s.feeStatus),
             amountPence: tuitionFeePence(programme, s.feeStatus),
             dueDate: day(t.dueIn),
           })),

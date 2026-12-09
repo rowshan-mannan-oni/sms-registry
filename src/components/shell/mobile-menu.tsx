@@ -4,9 +4,9 @@ import { useState } from "react";
 import { ThemeSwitch } from "@/components/shared/theme-switch";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
-import { signOut } from "@/features/auth/actions";
 import type { Theme } from "@/lib/theme";
 import { NavLinks, type NavItem } from "./nav-links";
+import { SignOutButton } from "./sign-out-button";
 import type { ShellUser } from "./user-menu";
 
 /** Staff on a phone: a "Menu" button opening a full-height navigation sheet. */
@@ -39,11 +39,7 @@ export function MobileMenu({
             <p className="text-muted-ink truncate">{user.email}</p>
           </div>
           <ThemeSwitch initial={theme} />
-          <form action={signOut}>
-            <Button type="submit" variant="outline" className="w-full">
-              Sign out
-            </Button>
-          </form>
+          <SignOutButton />
         </div>
       </SheetContent>
     </Sheet>

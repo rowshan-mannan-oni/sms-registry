@@ -49,6 +49,15 @@ export function isPlausibleEnrolmentAge(dateOfBirth: Date, today: Date): boolean
   return age >= MIN_ENROLMENT_AGE && age <= MAX_ENROLMENT_AGE;
 }
 
+/**
+ * Students can be enrolled into the current session, or into next year's
+ * (applicants accepted in spring for a September start). Not into past sessions.
+ */
+export function enrollableSessions(today: Date): [string, string] {
+  const current = academicYearFor(today);
+  return [current, formatAcademicYear(sessionStartYear(current) + 1)];
+}
+
 // ─── Status changes ─────────────────────────────────────────────────────────
 
 /**
@@ -82,12 +91,13 @@ export function checkStatusChange(
   to: EnrolmentStatus,
   reason?: string | null,
 ): StatusChangeCheck {
-  if (from === to) return { ok: false, error: `Student is already ${to.toLowerCase()}.` };
+  const [fromWord, toWord] = [from.toLowerCase(), to.toLowerCase()];
+  if (from === to) return { ok: false, error: `The student is already ${toWord}.` };
   if (!ALLOWED_TRANSITIONS[from].includes(to)) {
-    return { ok: false, error: `Cannot change status from ${from} to ${to}.` };
+    return { ok: false, error: `A ${fromWord} student can't be marked ${toWord}.` };
   }
   if (requiresReason(to) && !reason?.trim()) {
-    return { ok: false, error: `A reason is required when a student is ${to.toLowerCase()}.` };
+    return { ok: false, error: `Give the reason the student is being ${toWord}.` };
   }
   return { ok: true };
 }
