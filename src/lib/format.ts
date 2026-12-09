@@ -73,3 +73,9 @@ export function parsePounds(input: string): number | null {
   const pence = Number((match[2] ?? "").padEnd(2, "0"));
   return pounds * 100 + pence;
 }
+
+/** 251904 → "246 KB", 3407872 → "3.3 MB". */
+export function formatFileSize(bytes: number): string {
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}

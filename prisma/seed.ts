@@ -4,9 +4,11 @@
 // the seed is run: overdue fees stay overdue, open assessments stay open.
 //
 // Every account (staff and students) uses DEMO_PASSWORD, listed in the README.
-// Submissions (with files) are added in Phase 5.
+// Submission files are small placeholder PDFs written to ./uploads.
 
 import "dotenv/config";
+import { randomUUID } from "node:crypto";
+import { rm } from "node:fs/promises";
 import type {
   AssessmentStatus,
   EnrolmentStatus,
@@ -16,19 +18,23 @@ import type {
   PaymentMethod,
   WithholdReason,
 } from "@/generated/prisma/enums";
+import { isLate } from "@/features/assessments/rules";
 import { DEMO_PASSWORD } from "@/features/auth/demo";
 import { hashPassword } from "@/features/auth/password";
 import { summariseAccount, tuitionDescription, tuitionFeePence } from "@/features/fees/rules";
 import { classify } from "@/features/results/rules";
 import { allocateStudentNumber } from "@/features/students/service";
 import { academicYearFor, formatAcademicYear, sessionStartYear } from "@/features/students/rules";
+import { SUBMISSION_FILE_TYPES } from "@/lib/config";
 import { db } from "@/lib/db";
-import { addDays, dateOnly, todayInLondon } from "@/lib/dates";
+import { addDays, dateOnly, fromLondonDateTime, todayInLondon } from "@/lib/dates";
+import { saveFile } from "@/lib/storage";
 
 const today = todayInLondon();
 const day = (offset: number) => addDays(today, offset);
-/** A deadline at 12:00 UTC, `offset` days from today. */
-const deadline = (offset: number) => new Date(day(offset).getTime() + 12 * 60 * 60 * 1000);
+/** A deadline at 12:00 UK time, `offset` days from today. */
+const deadline = (offset: number) =>
+  fromLondonDateTime(`${day(offset).toISOString().slice(0, 10)}T12:00`)!;
 /** Office hours, 10:30 UTC, for things staff did `offset` days from today. */
 const officeHours = (offset: number) => new Date(day(offset).getTime() + 10.5 * 60 * 60 * 1000);
 
@@ -361,6 +367,64 @@ const students: SeedStudent[] = [
   },
 ];
 
+// ─── Submissions ────────────────────────────────────────────────────────────
+// `hours` is relative to the deadline: negative = on time, positive = late.
+// Software Project (deadline 2 days ago, still open): Amelia on time on her 2nd
+// version, Sophie late, Oliver and James missing. Database Design Report (due in
+// 14 days): Amelia early. Ethics Essay (due in 7 days): nobody yet, so Fatima can try.
+
+type SeedSubmission = { assessment: AssessmentKey; hours: number; attempts?: number; file: string };
+
+const submissions: Record<string, SeedSubmission[]> = {
+  "Daniel Okafor": [{ assessment: "dsDissertation", hours: -30, file: "Dissertation_final.pdf" }],
+  "Amelia Clarke": [
+    { assessment: "csPortfolio", hours: -50, file: "Algorithms portfolio.pdf" },
+    { assessment: "csSqlTest", hours: -1, file: "sql-practical.pdf" },
+    { assessment: "csProject", hours: -20, attempts: 2, file: "Software project v2.pdf" },
+    { assessment: "csReport", hours: -24 * 10, file: "Database design draft.pdf" },
+  ],
+  "Oliver Bennett": [
+    { assessment: "csPortfolio", hours: -3, file: "portfolio.pdf" },
+    { assessment: "csSqlTest", hours: -0.5, file: "SQL test.pdf" },
+  ],
+  "James O'Connor": [
+    { assessment: "csPortfolio", hours: -26, file: "OConnor_portfolio.pdf" },
+    { assessment: "csSqlTest", hours: 5, file: "OConnor_sql.pdf" },
+  ],
+  "Sophie Turner": [
+    { assessment: "csPortfolio", hours: -2, file: "Portfolio - Sophie Turner.pdf" },
+    { assessment: "csSqlTest", hours: -4, file: "sql_answers.pdf" },
+    { assessment: "csProject", hours: 20, file: "Project (late).pdf" },
+  ],
+  "Priya Sharma": [{ assessment: "dsProposal", hours: -6, file: "Research proposal.pdf" }],
+  "Grace Liu": [{ assessment: "dsProposal", hours: -48, file: "Proposal_GraceLiu.pdf" }],
+  "Mohammed Ali": [{ assessment: "bmCaseStudy", hours: -12, file: "Case study.pdf" }],
+};
+
+/** A real one-page PDF (it opens in any viewer) saying what it stands in for. */
+function placeholderPdf(line1: string, line2: string): Uint8Array {
+  const text = (s: string) => s.replace(/[^\x20-\x7e]/g, "?").replace(/[()\\]/g, "");
+  const stream = `BT /F1 16 Tf 72 760 Td (${text(line1)}) Tj 0 -24 Td (${text(line2)}) Tj ET`;
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`,
+  ];
+  let pdf = "%PDF-1.4\n";
+  const offsets = objects.map((body, i) => {
+    const offset = pdf.length;
+    pdf += `${i + 1} 0 obj\n${body}\nendobj\n`;
+    return offset;
+  });
+  const xref = pdf.length;
+  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  pdf += offsets.map((o) => `${String(o).padStart(10, "0")} 00000 n \n`).join("");
+  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return new TextEncoder().encode(pdf);
+}
+
 // ─── Logins ──────────────────────────────────────────────────────────────────
 
 const staff = [{ name: "Sarah Mitchell", email: "registry@uni.example" }];
@@ -375,6 +439,8 @@ function emailFor(fullName: string): string {
 }
 
 async function main() {
+  // shortcut: clears the local uploads folder only; a deployed seed would clear its blob store.
+  await rm("uploads/submissions", { recursive: true, force: true });
   await db.$transaction(
     async (tx) => {
       // Children before parents: foreign keys use ON DELETE RESTRICT.
@@ -473,7 +539,7 @@ async function main() {
         ];
 
         const email = emailFor(s.fullName);
-        await tx.student.create({
+        const student = await tx.student.create({
           data: {
             studentNumber: await allocateStudentNumber(tx, s.intakeYear),
             fullName: s.fullName,
@@ -514,6 +580,31 @@ async function main() {
             },
           },
         });
+
+        for (const sub of submissions[s.fullName] ?? []) {
+          const assessmentId = assessmentIds.get(sub.assessment)!;
+          const due = deadline(assessments[sub.assessment].deadline);
+          const submittedAt = new Date(due.getTime() + sub.hours * 60 * 60 * 1000);
+          const bytes = placeholderPdf(
+            assessments[sub.assessment].title,
+            `${s.fullName}, ${sub.file}`,
+          );
+          const storageKey = `submissions/${assessmentId}/${student.id}/${randomUUID()}.pdf`;
+          await saveFile(storageKey, bytes);
+          await tx.submission.create({
+            data: {
+              studentId: student.id,
+              assessmentId,
+              fileName: sub.file,
+              storageKey,
+              mimeType: SUBMISSION_FILE_TYPES.pdf,
+              sizeBytes: bytes.length,
+              submittedAt,
+              isLate: isLate(submittedAt, due),
+              attemptCount: sub.attempts ?? 1,
+            },
+          });
+        }
       }
     },
     { timeout: 30_000 },

@@ -12,6 +12,7 @@ import { parseTheme, THEME_COOKIE } from "@/lib/theme";
 const STAFF_NAV: readonly NavItem[] = [
   { href: "/staff", label: "Dashboard" },
   { href: "/staff/students", label: "Students" },
+  { href: "/staff/assessments", label: "Assessments" },
 ];
 
 export default async function StaffLayout({ children }: LayoutProps<"/staff">) {

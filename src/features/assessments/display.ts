@@ -1,0 +1,41 @@
+// How assessments and submissions are shown: labels, badge colours, "due in" wording.
+
+import type { BadgeTone } from "@/components/shared/status-badge";
+import type { AssessmentStatus } from "@/generated/prisma/enums";
+import { daysBetween, todayInLondon } from "@/lib/dates";
+
+export const ASSESSMENT_STATUS: Record<AssessmentStatus, { label: string; tone: BadgeTone }> = {
+  OPEN: { label: "Open", tone: "positive" },
+  CLOSED: { label: "Closed", tone: "neutral" },
+};
+
+export const SUBMITTED = {
+  onTime: { label: "On time", tone: "positive" },
+  late: { label: "Late", tone: "warning" },
+} as const satisfies Record<string, { label: string; tone: BadgeTone }>;
+
+/** "Due today", "Due in 3 days", "2 days ago", counted in UK calendar days. */
+export function dueWording(deadline: Date, now: Date = new Date()): string {
+  const days = daysBetween(todayInLondon(now), todayInLondon(deadline));
+  if (deadline <= now)
+    return days === 0 ? "Deadline passed today" : `Deadline passed ${plural(-days)} ago`;
+  if (days === 0) return "Due today";
+  if (days === 1) return "Due tomorrow";
+  return `Due in ${plural(days)}`;
+}
+
+const plural = (n: number) => (n === 1 ? "1 day" : `${n} days`);
+
+type StudentView = {
+  status: AssessmentStatus;
+  deadline: Date;
+  submission: { isLate: boolean } | null;
+};
+
+/** The one badge a student sees on each assessment. */
+export function studentAssessmentBadge(a: StudentView, now: Date = new Date()) {
+  if (a.submission) return a.submission.isLate ? SUBMITTED.late : SUBMITTED.onTime;
+  if (a.status === "CLOSED") return { label: "Not submitted", tone: "alert" as const };
+  if (a.deadline < now) return { label: "Overdue", tone: "alert" as const };
+  return { label: "To do", tone: "strong" as const };
+}
