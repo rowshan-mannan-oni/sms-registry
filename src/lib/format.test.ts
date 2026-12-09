@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { formatDate, formatDateTime, formatList, formatLongDate, formatMoney } from "./format";
+import {
+  formatDate,
+  formatDateTime,
+  formatList,
+  formatLongDate,
+  formatMoney,
+  parsePounds,
+} from "./format";
 
 describe("formatLongDate", () => {
   it("writes the UK date in full", () => {
@@ -34,5 +41,39 @@ describe("formatMoney", () => {
     expect(formatMoney(953_500)).toBe("£9,535.00");
     expect(formatMoney(5)).toBe("£0.05");
     expect(formatMoney(0)).toBe("£0.00");
+  });
+});
+
+describe("parsePounds", () => {
+  it.each([
+    ["50", 5000],
+    ["£50", 5000],
+    ["12.5", 1250],
+    ["0.29", 29],
+    ["1,000.50", 100_050],
+    ["£12,345,678.90", 1_234_567_890],
+    ["  9535  ", 953_500],
+    ["0", 0],
+  ])("reads %j as %i pence", (input, pence) => {
+    expect(parsePounds(input)).toBe(pence);
+  });
+
+  it.each([
+    "",
+    "12.345",
+    "1e3",
+    "-50",
+    "+50",
+    "1,00",
+    "1,0000",
+    ",100",
+    "12.",
+    ".5",
+    "£",
+    "abc",
+    "50p",
+    "Infinity",
+  ])("refuses %j", (input) => {
+    expect(parsePounds(input)).toBeNull();
   });
 });

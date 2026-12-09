@@ -57,3 +57,19 @@ const money = new Intl.NumberFormat(LOCALE, { style: "currency", currency: CURRE
 export function formatMoney(pence: number): string {
   return money.format(pence / 100);
 }
+
+// "1250", "1,250.5", "£1,250.50". Commas only as thousands separators.
+const POUNDS = /^£?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?$/;
+
+/**
+ * Reads an amount typed in pounds and returns whole pence, or null if it isn't one.
+ * Pure string work, no floating point: "0.29" is 29, never 28.999….
+ * No sign: whether money is owed or credited is chosen separately.
+ */
+export function parsePounds(input: string): number | null {
+  const match = POUNDS.exec(input.trim());
+  if (!match) return null;
+  const pounds = Number(match[1].replaceAll(",", ""));
+  const pence = Number((match[2] ?? "").padEnd(2, "0"));
+  return pounds * 100 + pence;
+}
