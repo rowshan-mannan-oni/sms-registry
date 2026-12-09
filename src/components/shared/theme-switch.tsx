@@ -13,7 +13,7 @@ const OPTIONS: { value: Theme; label: string }[] = [
 const ONE_YEAR_SECONDS = 60 * 60 * 24 * 365;
 
 /** Browser side effects, kept outside the component (React components must not mutate globals). */
-function applyTheme(theme: Theme) {
+export function applyTheme(theme: Theme) {
   document.cookie = `${THEME_COOKIE}=${theme}; path=/; max-age=${ONE_YEAR_SECONDS}; samesite=lax`;
   if (theme === "system") delete document.documentElement.dataset.theme;
   else document.documentElement.dataset.theme = theme;

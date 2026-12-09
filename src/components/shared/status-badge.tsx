@@ -6,12 +6,14 @@ import { cn } from "@/lib/utils";
  */
 export type BadgeTone = "positive" | "alert" | "warning" | "neutral" | "strong";
 
+// Tints are mixed with paper, not transparent, so a badge has the same (AA-checked)
+// contrast on any surface, including the manila folder.
 const TONES: Record<BadgeTone, string> = {
-  positive: "text-ledger bg-ledger/12",
-  alert: "text-red-ink bg-red-ink/12",
-  warning: "text-amber-ink bg-amber-ink/12",
-  neutral: "text-muted-ink bg-muted-ink/12",
-  strong: "text-foreground bg-foreground/10",
+  positive: "text-ledger bg-[color-mix(in_srgb,var(--ledger)_12%,var(--paper))]",
+  alert: "text-red-ink bg-[color-mix(in_srgb,var(--red-ink)_12%,var(--paper))]",
+  warning: "text-amber-ink bg-[color-mix(in_srgb,var(--amber-ink)_12%,var(--paper))]",
+  neutral: "text-muted-ink bg-[color-mix(in_srgb,var(--muted-ink)_12%,var(--paper))]",
+  strong: "text-foreground bg-[color-mix(in_srgb,var(--ink)_10%,var(--paper))]",
 };
 
 export function StatusBadge({
