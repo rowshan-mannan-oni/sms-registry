@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hashPassword, verifyPassword } from "./password";
+import { generateTemporaryPassword, hashPassword, verifyPassword } from "./password";
 
 describe("password hashing", () => {
   it("accepts the right password and rejects a wrong one", async () => {
@@ -24,5 +24,20 @@ describe("password hashing", () => {
     expect(await verifyPassword("x", "")).toBe(false);
     expect(await verifyPassword("x", "plaintext")).toBe(false);
     expect(await verifyPassword("x", "$2b$10$bcryptlookinghash")).toBe(false);
+  });
+});
+
+describe("generateTemporaryPassword", () => {
+  it("is three groups of four unambiguous characters", () => {
+    for (let i = 0; i < 50; i++) {
+      expect(generateTemporaryPassword()).toMatch(
+        /^[a-hjkmnp-z2-9]{4}-[a-hjkmnp-z2-9]{4}-[a-hjkmnp-z2-9]{4}$/,
+      );
+    }
+  });
+
+  it("is different every time", () => {
+    const passwords = new Set(Array.from({ length: 200 }, generateTemporaryPassword));
+    expect(passwords.size).toBe(200);
   });
 });

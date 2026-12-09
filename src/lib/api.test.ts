@@ -116,7 +116,9 @@ describe("database errors", () => {
       prismaError("P2002", { constraint: { index: "Payment_reference_active_key" } }),
     );
     expect(res.status).toBe(409);
-    expect((await body(res)).error.message).toContain("void the earlier payment");
+    const { error } = await body(res);
+    expect(error.message).toContain("void the earlier payment");
+    expect(Object.keys(error.fields)).toEqual(["reference"]);
   });
 
   it("unknown duplicate → 409 with a generic message", async () => {

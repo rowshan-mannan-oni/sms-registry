@@ -22,6 +22,9 @@ export const MAX_SCORE = 100;
 export const MIN_ENROLMENT_AGE = 16;
 export const MAX_ENROLMENT_AGE = 100;
 
+/** Rows per page in staff lists. */
+export const PAGE_SIZE = 20;
+
 /** How long a sign-in lasts before the user must sign in again. */
 export const SESSION_LIFETIME_DAYS = 7;
 

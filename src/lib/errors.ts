@@ -44,8 +44,8 @@ export class NotFoundError extends AppError {
 
 /** Clashes with existing data, e.g. a duplicate email or payment reference. */
 export class ConflictError extends AppError {
-  constructor(message: string) {
-    super(409, "CONFLICT", message);
+  constructor(message: string, fields?: FieldErrors) {
+    super(409, "CONFLICT", message, fields);
   }
 }
 

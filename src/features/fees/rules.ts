@@ -74,6 +74,11 @@ export function summariseAccount(
   };
 }
 
+/** "Tuition fee 2026/27 (Home)": the ledger line for a session's tuition. */
+export function tuitionDescription(academicYear: string, feeStatus: FeeStatus): string {
+  return `Tuition fee ${academicYear} (${feeStatus === "HOME" ? "Home" : "International"})`;
+}
+
 /** UK tuition depends on the programme and the student's fee status. */
 export function tuitionFeePence(
   programme: { homeFeePence: number; internationalFeePence: number },

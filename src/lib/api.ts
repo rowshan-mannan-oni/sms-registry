@@ -79,14 +79,18 @@ function validate<S extends z.ZodType>(schema: S, input: unknown): z.infer<S> {
   throw new ValidationError(fields);
 }
 
-// Friendly messages for unique constraints, by constraint name (see the migrations).
-const DUPLICATE_MESSAGES: Record<string, string> = {
-  Student_email_key: "A student with this email already exists.",
-  User_email_key: "An account with this email already exists.",
-  Payment_reference_active_key:
-    "This reference is already used by another payment. Check the receipt or void the earlier payment.",
-  Programme_code_key: "A programme with this code already exists.",
-  Module_code_key: "A module with this code already exists.",
+// Friendly messages for unique constraints, by constraint name (see the migrations),
+// and the form field to highlight.
+const DUPLICATES: Record<string, { message: string; field?: string }> = {
+  Student_email_key: { message: "A student with this email already exists.", field: "email" },
+  User_email_key: { message: "An account with this email already exists.", field: "email" },
+  Payment_reference_active_key: {
+    message:
+      "This reference is already used by another payment. Check the receipt or void the earlier payment.",
+    field: "reference",
+  },
+  Programme_code_key: { message: "A programme with this code already exists.", field: "code" },
+  Module_code_key: { message: "A module with this code already exists.", field: "code" },
 };
 
 /** Turns any thrown error into the API's JSON error response. */
@@ -114,7 +118,10 @@ function toAppError(error: unknown): AppError | null {
   switch (prisma?.code) {
     case "P2002": {
       const constraint = (cause?.constraint as { index?: string } | undefined)?.index ?? "";
-      return new ConflictError(DUPLICATE_MESSAGES[constraint] ?? "This record already exists.");
+      const duplicate = DUPLICATES[constraint];
+      if (!duplicate) return new ConflictError("This record already exists.");
+      const { message, field } = duplicate;
+      return new ConflictError(message, field ? { [field]: [message] } : undefined);
     }
     case "P2025":
       return new NotFoundError();

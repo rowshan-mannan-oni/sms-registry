@@ -4,7 +4,7 @@
 // The settings are stored with each hash, so they can be raised later
 // without breaking existing passwords.
 
-import { randomBytes, scrypt, timingSafeEqual } from "node:crypto";
+import { randomBytes, randomInt, scrypt, timingSafeEqual } from "node:crypto";
 
 // OWASP's recommended scrypt settings: N=2^15, r=8, p=3 (about 32 MiB per hash).
 const SETTINGS = { N: 2 ** 15, r: 8, p: 3 };
@@ -49,4 +49,16 @@ export async function verifyPassword(password: string, stored: string): Promise<
   );
   // Constant-time comparison: response time doesn't reveal how much of the hash matched.
   return timingSafeEqual(actual, expected);
+}
+
+// No 0/O, 1/l/I: easy to read out or copy from a screen without mistakes.
+const TEMP_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789";
+
+/**
+ * A one-time password for a new account, e.g. "k7pm-x3qa-9tdw" (about 59 bits of
+ * randomness). Shown once to staff and never stored in readable form.
+ */
+export function generateTemporaryPassword(): string {
+  const chars = Array.from({ length: 12 }, () => TEMP_ALPHABET[randomInt(TEMP_ALPHABET.length)]);
+  return [0, 4, 8].map((i) => chars.slice(i, i + 4).join("")).join("-");
 }

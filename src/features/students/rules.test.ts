@@ -4,6 +4,7 @@ import {
   academicYearFor,
   ageOn,
   checkStatusChange,
+  enrollableSessions,
   formatStudentNumber,
   isPlausibleEnrolmentAge,
   isValidAcademicYear,
@@ -69,6 +70,17 @@ describe("checkStatusChange", () => {
     expect(checkStatusChange("DEFERRED", "ENROLLED").ok).toBe(true);
   });
 
+  it("explains why a change is refused", () => {
+    expect(checkStatusChange("ENROLLED", "ENROLLED")).toEqual({
+      ok: false,
+      error: "The student is already enrolled.",
+    });
+    expect(checkStatusChange("COMPLETED", "WITHDRAWN")).toEqual({
+      ok: false,
+      error: "A completed student can't be marked withdrawn.",
+    });
+  });
+
   it("treats COMPLETED as final", () => {
     expect(checkStatusChange("COMPLETED", "ENROLLED").ok).toBe(false);
   });
@@ -76,5 +88,16 @@ describe("checkStatusChange", () => {
   it("rejects changes that skip the normal path or change nothing", () => {
     expect(checkStatusChange("WITHDRAWN", "COMPLETED").ok).toBe(false);
     expect(checkStatusChange("ENROLLED", "ENROLLED").ok).toBe(false);
+  });
+});
+
+describe("enrollableSessions", () => {
+  it("offers the current and the next session", () => {
+    expect(enrollableSessions(dateOnly("2026-12-09"))).toEqual(["2026/27", "2027/28"]);
+  });
+
+  it("rolls over on 1 September", () => {
+    expect(enrollableSessions(dateOnly("2027-08-31"))).toEqual(["2026/27", "2027/28"]);
+    expect(enrollableSessions(dateOnly("2027-09-01"))).toEqual(["2027/28", "2028/29"]);
   });
 });
