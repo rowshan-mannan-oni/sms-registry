@@ -4,6 +4,10 @@ import { notFound } from "next/navigation";
 import { RecordHeader } from "@/components/shared/record-header";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { requireStaff } from "@/features/auth/guards";
+import { AddChargeDialog } from "@/features/fees/components/add-charge-dialog";
+import { FeeAccount } from "@/features/fees/components/fee-account";
+import { RecordPaymentDialog } from "@/features/fees/components/record-payment-dialog";
+import { getStudentAccount } from "@/features/fees/queries";
 import { ChangeStatusDialog } from "@/features/students/components/change-status-dialog";
 import { EditDetailsDialog } from "@/features/students/components/edit-details-dialog";
 import { StatusHistory } from "@/features/students/components/status-history";
@@ -25,9 +29,14 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function StudentRecordPage({ params }: Props) {
   await requireStaff();
-  const student = await getStudentRecord((await params).id);
+  const { id } = await params;
+  const [student, account] = await Promise.all([
+    getStudentRecord(id),
+    getStudentAccount(id, { includeVoided: true }),
+  ]);
   if (!student) notFound();
 
+  const today = todayInLondon();
   const status = ENROLMENT_STATUS[student.status];
   const nextStatuses = allowedNextStatuses(student.status);
 
@@ -79,7 +88,7 @@ export default async function StudentRecordPage({ params }: Props) {
           <dd className="break-all">{student.email}</dd>
           <dt className="text-muted-ink">Date of birth</dt>
           <dd>
-            {formatDate(student.dateOfBirth)} (age {ageOn(student.dateOfBirth, todayInLondon())})
+            {formatDate(student.dateOfBirth)} (age {ageOn(student.dateOfBirth, today)})
           </dd>
           <dt className="text-muted-ink">Enrolled</dt>
           <dd>{formatDate(student.createdAt)}</dd>
@@ -90,6 +99,23 @@ export default async function StudentRecordPage({ params }: Props) {
             </>
           )}
         </dl>
+      </section>
+
+      <section aria-labelledby="fees-heading" className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 id="fees-heading" className="text-lg font-semibold">
+            Fees
+          </h2>
+          <div className="flex flex-wrap gap-2">
+            <AddChargeDialog
+              studentId={student.id}
+              session={student.academicYear}
+              today={today.toISOString().slice(0, 10)}
+            />
+            <RecordPaymentDialog studentId={student.id} today={today.toISOString().slice(0, 10)} />
+          </div>
+        </div>
+        <FeeAccount account={account} staff />
       </section>
 
       <section aria-labelledby="history-heading" className="flex flex-col gap-3">

@@ -1,20 +1,9 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { FormDialog } from "@/components/shared/form-dialog";
 import { FormField } from "@/components/shared/form-field";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { apiRequest, type ApiError } from "@/lib/api-client";
 
 type Props = {
   studentId: string;
@@ -24,45 +13,21 @@ type Props = {
 
 /** Corrects mistakes in the record. Programme and fee status changes are out of scope. */
 export function EditDetailsDialog({ studentId, details }: Props) {
-  const router = useRouter();
-  const [open, setOpen] = useState(false);
-  const [error, setError] = useState<ApiError | null>(null);
-  const [pending, setPending] = useState(false);
-
-  async function submit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setPending(true);
-    const form = Object.fromEntries(new FormData(event.currentTarget));
-    const result = await apiRequest("PATCH", `/api/students/${studentId}`, form);
-    setPending(false);
-    if (!result.ok) return setError(result.error);
-    setOpen(false);
-    router.refresh();
-  }
-
-  const errorsFor = (field: string) => error?.fields?.[field];
-
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        setOpen(next);
-        if (!next) setError(null);
-      }}
-    >
-      <DialogTrigger asChild>
+    <FormDialog
+      trigger={
         <Button variant="outline" className="bg-background">
           Edit details
         </Button>
-      </DialogTrigger>
-      <DialogContent>
-        <form onSubmit={submit} noValidate className="flex flex-col gap-5">
-          <DialogHeader>
-            <DialogTitle>Edit details</DialogTitle>
-            <DialogDescription>
-              Changing the email also changes the student’s sign-in.
-            </DialogDescription>
-          </DialogHeader>
+      }
+      title="Edit details"
+      description="Changing the email also changes the student’s sign-in."
+      submitLabel="Save changes"
+      method="PATCH"
+      url={`/api/students/${studentId}`}
+    >
+      {(errorsFor) => (
+        <>
           <FormField name="fullName" label="Full name" errors={errorsFor("fullName")}>
             {(control) => <Input {...control} defaultValue={details.fullName} required />}
           </FormField>
@@ -74,21 +39,8 @@ export function EditDetailsDialog({ studentId, details }: Props) {
               <Input {...control} type="date" defaultValue={details.dateOfBirth} required />
             )}
           </FormField>
-          {error && !error.fields && (
-            <p role="alert" className="text-red-ink">
-              {error.message}
-            </p>
-          )}
-          <DialogFooter className="-mx-5 -mb-5">
-            <Button type="button" variant="outline" onClick={() => setOpen(false)}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={pending}>
-              {pending ? "Saving…" : "Save changes"}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+        </>
+      )}
+    </FormDialog>
   );
 }
