@@ -16,6 +16,7 @@ import type {
   PaymentMethod,
   WithholdReason,
 } from "@/generated/prisma/enums";
+import { DEMO_PASSWORD } from "@/features/auth/demo";
 import { hashPassword } from "@/features/auth/password";
 import { summariseAccount, tuitionFeePence } from "@/features/fees/rules";
 import { classify } from "@/features/results/rules";
@@ -359,8 +360,6 @@ const students: SeedStudent[] = [
 ];
 
 // ─── Logins ──────────────────────────────────────────────────────────────────
-
-const DEMO_PASSWORD = "registry-demo";
 
 const staff = [{ name: "Sarah Mitchell", email: "registry@uni.example" }];
 

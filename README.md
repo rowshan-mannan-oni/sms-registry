@@ -58,6 +58,7 @@ Every account uses the password **`registry-demo`**.
 | Variable       | Description                  | Example                                                |
 | -------------- | ---------------------------- | ------------------------------------------------------ |
 | `DATABASE_URL` | PostgreSQL connection string | `postgresql://sms:sms@localhost:5432/sms?schema=public` |
+| `DEMO_LOGINS` | `true` lists the demo accounts on the login page with one-click sign-in. Leave unset where real people sign in. | `true` |
 
 ## Scripts
 
