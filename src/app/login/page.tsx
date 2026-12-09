@@ -4,13 +4,18 @@ import { redirect } from "next/navigation";
 import { ThemeSwitch } from "@/components/shared/theme-switch";
 import { LoginForm } from "@/features/auth/components/login-form";
 import { DEMO_ACCOUNTS, DEMO_PASSWORD, demoLoginsEnabled } from "@/features/auth/demo";
+import { homeFor, safeRedirectPath } from "@/features/auth/rules";
 import { getSession } from "@/features/auth/session";
 import { parseTheme, THEME_COOKIE } from "@/lib/theme";
 
 export const metadata: Metadata = { title: "Sign in" };
 
-export default async function LoginPage() {
-  if (await getSession()) redirect("/");
+export default async function LoginPage({ searchParams }: PageProps<"/login">) {
+  const session = await getSession();
+  if (session) redirect(homeFor(session.role));
+
+  // Only a safe, same-site path is passed on; anything else is dropped.
+  const next = safeRedirectPath((await searchParams).next) ?? undefined;
 
   const theme = parseTheme((await cookies()).get(THEME_COOKIE)?.value);
   const demo = demoLoginsEnabled();
@@ -29,6 +34,7 @@ export default async function LoginPage() {
             <LoginForm
               demoAccounts={demo ? DEMO_ACCOUNTS : []}
               demoPassword={demo ? DEMO_PASSWORD : undefined}
+              next={next}
             />
           </div>
         </div>

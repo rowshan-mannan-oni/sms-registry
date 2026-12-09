@@ -11,14 +11,17 @@ type Props = {
   /** Empty unless DEMO_LOGINS=true. */
   demoAccounts: readonly DemoAccount[];
   demoPassword?: string;
+  /** Where to go after signing in, from ?next= (checked again on the server). */
+  next?: string;
 };
 
-export function LoginForm({ demoAccounts, demoPassword }: Props) {
+export function LoginForm({ demoAccounts, demoPassword, next }: Props) {
   const [state, action, pending] = useActionState(signIn, undefined);
 
   return (
     <>
       <form action={action} className="flex flex-col gap-4">
+        {next && <input type="hidden" name="next" value={next} />}
         <div className="flex flex-col gap-2">
           <Label htmlFor="email">Email</Label>
           <Input
@@ -73,6 +76,7 @@ export function LoginForm({ demoAccounts, demoPassword }: Props) {
                 <form action={action}>
                   <input type="hidden" name="email" value={account.email} />
                   <input type="hidden" name="password" value={demoPassword} />
+                  {next && <input type="hidden" name="next" value={next} />}
                   <Button
                     type="submit"
                     variant="outline"
