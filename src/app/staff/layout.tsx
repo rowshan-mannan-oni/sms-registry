@@ -8,7 +8,10 @@ import { requireStaff } from "@/features/auth/guards";
 import { parseTheme, THEME_COOKIE } from "@/lib/theme";
 
 // Sections are added here as each phase lands.
-const STAFF_NAV: readonly NavItem[] = [{ href: "/staff", label: "Dashboard" }];
+const STAFF_NAV: readonly NavItem[] = [
+  { href: "/staff", label: "Dashboard" },
+  { href: "/staff/students", label: "Students" },
+];
 
 export default async function StaffLayout({ children }: LayoutProps<"/staff">) {
   // For the name in the menu. Each page still runs its own check: layouts don't re-run
