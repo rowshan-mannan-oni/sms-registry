@@ -7,14 +7,12 @@ import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { signOut } from "@/features/auth/actions";
 import { parseTheme, type Theme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 
@@ -35,7 +33,10 @@ export function UserMenu({ user, theme: initial, placement }: Props) {
       <DropdownMenuTrigger asChild>
         <Button
           variant="ghost"
-          className={cn("h-auto gap-2 py-1.5", placement === "sidebar" && "w-full justify-between")}
+          className={cn(
+            "h-auto min-w-0 shrink gap-2 py-1.5",
+            placement === "sidebar" && "w-full justify-between",
+          )}
         >
           <span className="min-w-0 text-left">
             <span className="block truncate">{user.name}</span>
@@ -70,8 +71,6 @@ export function UserMenu({ user, theme: initial, placement }: Props) {
           <DropdownMenuRadioItem value="dark">Dark</DropdownMenuRadioItem>
           <DropdownMenuRadioItem value="system">System</DropdownMenuRadioItem>
         </DropdownMenuRadioGroup>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={() => void signOut()}>Sign out</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );

@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import type { NavItem } from "@/components/shell/nav-links";
 import { NavLinks } from "@/components/shell/nav-links";
+import { SignOutButton } from "@/components/shell/sign-out-button";
 import { UserMenu } from "@/components/shell/user-menu";
 import { Wordmark } from "@/components/shell/wordmark";
 import { requireStudent } from "@/features/auth/guards";
@@ -20,9 +21,12 @@ export default async function StudentLayout({ children }: LayoutProps<"/student"
   return (
     <div className="min-h-dvh">
       <header className="bg-shelf border-border border-b">
-        <div className="mx-auto flex h-14 max-w-[760px] items-center justify-between px-4">
+        <div className="mx-auto flex h-14 max-w-[760px] items-center justify-between gap-3 px-4">
           <Wordmark href="/student" />
-          <UserMenu user={user} theme={theme} placement="header" />
+          <div className="flex min-w-0 items-center gap-2">
+            <UserMenu user={user} theme={theme} placement="header" />
+            <SignOutButton className="shrink-0" />
+          </div>
         </div>
         {hasSections && (
           <nav aria-label="Main" className="mx-auto max-w-[760px] px-3 pb-2 max-sm:hidden">
