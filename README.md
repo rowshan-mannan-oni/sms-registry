@@ -75,3 +75,5 @@ Every account uses the password **`registry-demo`**.
 
 - **Email the student their sign-in.** Today staff see a temporary password once, right after enrolling, and hand it over. With an email service, an "Email sign-in link" button would send the student a one-time link (valid for a day, single use) to set their own password. The link is sent instead of the password itself, so no working password ever sits in an inbox. The same button would replace a forgotten password.
 - **Students change their password whenever they like**, from an account page: enter the current password, then the new one. All their other sessions are signed out.
+- **Refund a credit.** An overpaid account shows as "in credit", but paying the money back isn't recorded yet. A refund entry (amount, date, reference) would reduce the credit, with the same void rule as payments.
+- **Instalment plans.** Tuition is one charge with one due date. Splitting it into instalments (e.g. Oct / Jan / Apr, or Student Loan Company portions) would make "overdue" apply to each instalment.
