@@ -22,6 +22,9 @@ export const MAX_SCORE = 100;
 export const MIN_ENROLMENT_AGE = 16;
 export const MAX_ENROLMENT_AGE = 100;
 
+/** How long a sign-in lasts before the user must sign in again. */
+export const SESSION_LIFETIME_DAYS = 7;
+
 // Months are 0-based, as in JavaScript Dates (0 = January).
 
 /** UK academic sessions start in September. */
