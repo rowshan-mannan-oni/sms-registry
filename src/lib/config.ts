@@ -38,3 +38,6 @@ export const TUITION_DUE_MONTH = 9;
 export const TUITION_DUE_DAY = 1;
 /** ...but a late enroller always gets at least this many days to pay. */
 export const LATE_ENROLMENT_PAYMENT_DAYS = 30;
+
+/** Largest single payment or charge staff can enter (£100,000), to catch typos. */
+export const MAX_AMOUNT_PENCE = 10_000_000;

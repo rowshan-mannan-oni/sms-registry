@@ -4,25 +4,10 @@
 
 import { z } from "zod";
 import { EnrolmentStatus, FeeStatus } from "@/generated/prisma/enums";
-import { dateOnly } from "@/lib/dates";
+import { calendarDate } from "@/lib/schemas";
 import { isValidAcademicYear } from "./rules";
 
 const STATUSES = Object.values(EnrolmentStatus) as [EnrolmentStatus, ...EnrolmentStatus[]];
-
-const calendarDate = z
-  .string()
-  .min(1, { error: "Enter the date of birth.", abort: true })
-  .refine(
-    (value) => {
-      try {
-        dateOnly(value);
-        return true;
-      } catch {
-        return false;
-      }
-    },
-    { error: "Enter a real date." },
-  );
 
 /** Fields staff can correct after enrolment. */
 export const studentDetailsSchema = z.object({
@@ -38,7 +23,7 @@ export const studentDetailsSchema = z.object({
     .toLowerCase()
     .max(254)
     .pipe(z.email({ error: "Enter a valid email address, like name@example.com." })),
-  dateOfBirth: calendarDate,
+  dateOfBirth: calendarDate("Enter the date of birth."),
 });
 
 export const enrolSchema = studentDetailsSchema.extend({
