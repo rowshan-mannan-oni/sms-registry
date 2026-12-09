@@ -17,7 +17,7 @@ const body = Source_Sans_3({
 });
 
 export const metadata: Metadata = {
-  title: "SMS Registry",
+  title: { default: "SMS Registry", template: "%s | SMS Registry" },
   description: "Student Management System: Registry module",
 };
 
