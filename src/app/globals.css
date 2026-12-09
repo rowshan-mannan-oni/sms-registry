@@ -156,3 +156,13 @@
     letter-spacing: -0.01em;
   }
 }
+
+/* Motion is only ever a response to an action, and is switched off for anyone who asks. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
