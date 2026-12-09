@@ -16,7 +16,7 @@ export function StudentAssessments({ student, assessments }: Props) {
   return (
     <ul className="divide-border border-border divide-y border-y">
       {assessments.map((a) => {
-        const badge = studentAssessmentBadge(a, now);
+        const badge = studentAssessmentBadge(a, student.status === "ENROLLED", now);
         // The same rule the upload API applies, so the page never offers what the server refuses.
         const decision = decideSubmission({
           now,

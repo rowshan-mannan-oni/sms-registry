@@ -32,9 +32,13 @@ type StudentView = {
   submission: { isLate: boolean } | null;
 };
 
-/** The one badge a student sees on each assessment. */
-export function studentAssessmentBadge(a: StudentView, now: Date = new Date()) {
+/**
+ * The one badge a student sees on each assessment. Red only for an enrolled student:
+ * a deferred or withdrawn student isn't expected to submit, as on the staff "missing" list.
+ */
+export function studentAssessmentBadge(a: StudentView, enrolled: boolean, now: Date = new Date()) {
   if (a.submission) return a.submission.isLate ? SUBMITTED.late : SUBMITTED.onTime;
+  if (!enrolled) return { label: "Not submitted", tone: "neutral" as const };
   if (a.status === "CLOSED") return { label: "Not submitted", tone: "alert" as const };
   if (a.deadline < now) return { label: "Overdue", tone: "alert" as const };
   return { label: "To do", tone: "strong" as const };
