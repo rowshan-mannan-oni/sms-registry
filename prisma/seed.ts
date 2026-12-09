@@ -379,13 +379,14 @@ async function main() {
     async (tx) => {
       // Children before parents: foreign keys use ON DELETE RESTRICT.
       await tx.session.deleteMany();
-      await tx.statusChange.deleteMany(); // points at both students and staff users
+      // These point at both students and staff users.
+      await tx.statusChange.deleteMany();
+      await tx.payment.deleteMany();
+      await tx.feeCharge.deleteMany();
       await tx.user.deleteMany();
       await tx.mark.deleteMany();
       await tx.submission.deleteMany();
       await tx.assessment.deleteMany();
-      await tx.payment.deleteMany();
-      await tx.feeCharge.deleteMany();
       await tx.student.deleteMany();
       await tx.studentNumberCounter.deleteMany();
       await tx.module.deleteMany();
@@ -467,6 +468,7 @@ async function main() {
             description: a.description,
             amountPence: a.amountPence,
             dueDate: day(s.tuition.at(-1)!.dueIn),
+            createdById: changedById,
           })),
         ];
 
@@ -495,8 +497,10 @@ async function main() {
                 method: p.method,
                 note: p.note,
                 recordedAt: day(-p.daysAgo),
+                recordedById: changedById,
                 voidedAt: p.voidReason ? day(-p.daysAgo + 14) : null,
                 voidReason: p.voidReason,
+                voidedById: p.voidReason ? changedById : null,
               })),
             },
             marks: {
