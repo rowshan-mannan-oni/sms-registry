@@ -8,7 +8,6 @@
 //   (deadlines, submissions) are timestamptz, stored in UTC.
 // - Nothing financial or academic is ever hard-deleted: records are voided,
 //   withdrawn or withheld instead, so the history stays auditable.
-// - User accounts are added in Phase 2, together with the auth library.
 
 generator client {
   provider        = "prisma-client"
@@ -21,6 +20,11 @@ datasource db {
 }
 
 // ─── Enums ──────────────────────────────────────────────────────────────────
+
+enum Role {
+  STAFF
+  STUDENT
+}
 
 enum EnrolmentStatus {
   ENROLLED
@@ -69,6 +73,43 @@ enum WithholdReason {
   ACADEMIC_MISCONDUCT
   PENDING_MITIGATING_CIRCUMSTANCES
   OTHER
+}
+
+// ─── Accounts & sessions ───────────────────────────────────────────────────
+
+/// A login. Staff accounts have a name; student accounts link to their Student
+/// record and use its name (a CHECK constraint enforces exactly one of the two).
+model User {
+  id           String   @id @default(cuid())
+  /// Stored lowercased, so sign-in is case-insensitive.
+  email        String   @unique
+  /// scrypt hash including its salt and settings; see src/features/auth/password.ts.
+  passwordHash String
+  role         Role
+  /// Staff only.
+  name         String?
+  /// Students only: the one record this login may see.
+  studentId    String?  @unique
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+
+  student  Student?  @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  sessions Session[]
+}
+
+/// One signed-in browser. The cookie holds a random token; only its SHA-256 hash
+/// is stored here, so a copy of the database can't be used to sign in.
+/// Deleting the row signs that browser out immediately.
+model Session {
+  /// SHA-256 of the cookie token, hex.
+  id        String   @id
+  userId    String
+  expiresAt DateTime @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  // Sessions are disposable, so they go with their user (everything else is RESTRICT).
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 // ─── Programmes & modules ───────────────────────────────────────────────────
@@ -122,6 +163,7 @@ model Student {
   payments      Payment[]
   submissions   Submission[]
   marks         Mark[]
+  user          User?
 
   @@index([programmeId])
   @@index([status])
