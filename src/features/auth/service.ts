@@ -1,3 +1,4 @@
+import type { Role } from "@/generated/prisma/enums";
 import { db } from "@/lib/db";
 import { hashPassword, verifyPassword } from "./password";
 
@@ -5,16 +6,21 @@ import { hashPassword, verifyPassword } from "./password";
 // check, so response time doesn't reveal which emails have accounts.
 let dummyHash: Promise<string> | undefined;
 
-/** The user's id if the email and password match an account, otherwise null. */
-export async function authenticate(email: string, password: string): Promise<string | null> {
+/** The user if the email and password match an account, otherwise null. */
+export async function authenticate(
+  email: string,
+  password: string,
+): Promise<{ id: string; role: Role } | null> {
   const user = await db.user.findUnique({
     where: { email },
-    select: { id: true, passwordHash: true },
+    select: { id: true, role: true, passwordHash: true },
   });
 
   if (!user) {
     await verifyPassword(password, await (dummyHash ??= hashPassword("not-a-real-password")));
     return null;
   }
-  return (await verifyPassword(password, user.passwordHash)) ? user.id : null;
+  return (await verifyPassword(password, user.passwordHash))
+    ? { id: user.id, role: user.role }
+    : null;
 }

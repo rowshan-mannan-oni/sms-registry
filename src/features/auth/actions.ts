@@ -4,6 +4,7 @@
 // so everything is validated here, on the server.
 
 import { redirect } from "next/navigation";
+import { homeFor, safeRedirectPath } from "./rules";
 import { signInSchema } from "./schemas";
 import { authenticate } from "./service";
 import { createSession, deleteSession } from "./session";
@@ -18,11 +19,12 @@ export async function signIn(_previous: SignInState, formData: FormData): Promis
   const parsed = signInSchema.safeParse({ email, password: formData.get("password") });
   if (!parsed.success) return { error: "Enter your email and password.", email };
 
-  const userId = await authenticate(parsed.data.email, parsed.data.password);
-  if (!userId) return { error: INVALID, email };
+  const user = await authenticate(parsed.data.email, parsed.data.password);
+  if (!user) return { error: INVALID, email };
 
-  await createSession(userId);
-  redirect("/");
+  await createSession(user.id);
+  // Back to the page they asked for (if it's on this site), otherwise their home.
+  redirect(safeRedirectPath(formData.get("next")) ?? homeFor(user.role));
 }
 
 export async function signOut(): Promise<void> {
