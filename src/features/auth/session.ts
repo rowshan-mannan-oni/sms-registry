@@ -4,44 +4,34 @@
 import { createHash, randomBytes } from "node:crypto";
 import { cookies } from "next/headers";
 import { cache } from "react";
-import { SESSION_LIFETIME_DAYS } from "@/lib/config";
 import { db } from "@/lib/db";
-
-const COOKIE = "session";
-const DAY_MS = 24 * 60 * 60 * 1000;
+import { SESSION_COOKIE, sessionCookieOptions } from "./cookie";
+import { sessionExpiry, shouldRenew } from "./rules";
 
 export function hashToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
 }
 
-/**
- * Starts a session for the user and sets the cookie. Call from a Server Action only.
- * shortcut: fixed lifetime with no sliding renewal; add renewal with proxy.ts, which can refresh the cookie.
- */
+/** Starts a session for the user and sets the cookie. Call from a Server Action only. */
 export async function createSession(userId: string): Promise<void> {
   const now = new Date();
-  const expiresAt = new Date(now.getTime() + SESSION_LIFETIME_DAYS * DAY_MS);
+  const expiresAt = sessionExpiry(now);
   // 32 random bytes: far too many possibilities to guess.
   const token = randomBytes(32).toString("base64url");
 
   await db.$transaction([
-    // Housekeeping: drop this user's expired sessions.
-    db.session.deleteMany({ where: { userId, expiresAt: { lt: now } } }),
+    // Housekeeping: drop everyone's expired sessions, including users who never came back.
+    // shortcut: runs on each sign-in without an index; move to a scheduled job if sign-ins get heavy.
+    db.session.deleteMany({ where: { expiresAt: { lt: now } } }),
     db.session.create({ data: { id: hashToken(token), userId, expiresAt } }),
   ]);
 
-  (await cookies()).set(COOKIE, token, {
-    httpOnly: true, // page scripts can't read it, so injected JavaScript can't steal it
-    secure: process.env.NODE_ENV === "production", // https only once deployed
-    sameSite: "lax", // not sent on cross-site form posts
-    path: "/",
-    expires: expiresAt,
-  });
+  (await cookies()).set(SESSION_COOKIE, token, sessionCookieOptions(expiresAt));
 }
 
 /** The signed-in user, or null. Looked up at most once per request (React cache). */
 export const getSession = cache(async () => {
-  const token = (await cookies()).get(COOKIE)?.value;
+  const token = (await cookies()).get(SESSION_COOKIE)?.value;
   if (!token) return null;
 
   const id = hashToken(token);
@@ -63,9 +53,15 @@ export const getSession = cache(async () => {
   });
   if (!session) return null;
 
-  if (session.expiresAt <= new Date()) {
+  const now = new Date();
+  if (session.expiresAt <= now) {
     await db.session.deleteMany({ where: { id } });
     return null;
+  }
+  // Sliding expiry: keep an active session alive. The proxy refreshes the cookie to match.
+  if (shouldRenew(session.expiresAt, now)) {
+    // updateMany: no error if the session was signed out in another tab a moment ago.
+    await db.session.updateMany({ where: { id }, data: { expiresAt: sessionExpiry(now) } });
   }
 
   const { user } = session;
@@ -85,7 +81,7 @@ export type Session = NonNullable<Awaited<ReturnType<typeof getSession>>>;
 /** Ends the current browser's session. Call from a Server Action only. */
 export async function deleteSession(): Promise<void> {
   const store = await cookies();
-  const token = store.get(COOKIE)?.value;
+  const token = store.get(SESSION_COOKIE)?.value;
   if (token) await db.session.deleteMany({ where: { id: hashToken(token) } });
-  store.delete(COOKIE);
+  store.delete(SESSION_COOKIE);
 }
