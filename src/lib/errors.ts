@@ -42,6 +42,13 @@ export class NotFoundError extends AppError {
   }
 }
 
+/** The request body is bigger than we accept. */
+export class PayloadTooLargeError extends AppError {
+  constructor(message: string) {
+    super(413, "PAYLOAD_TOO_LARGE", message);
+  }
+}
+
 /** Clashes with existing data, e.g. a duplicate email or payment reference. */
 export class ConflictError extends AppError {
   constructor(message: string, fields?: FieldErrors) {

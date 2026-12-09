@@ -109,12 +109,9 @@ describe("checkSubmissionFile", () => {
     });
   });
 
-  it.each(["essay.exe", "essay", "essay.doc", "essay.pdf.exe"])(
-    "refuses the name %j",
-    (name) => {
-      expect(checkSubmissionFile({ name, type: "", bytes: pdf })).toMatchObject({ ok: false });
-    },
-  );
+  it.each(["essay.exe", "essay", "essay.doc", "essay.pdf.exe"])("refuses the name %j", (name) => {
+    expect(checkSubmissionFile({ name, type: "", bytes: pdf })).toMatchObject({ ok: false });
+  });
 
   it("refuses an empty file and one over 4 MB", () => {
     expect(checkSubmissionFile({ name: "a.pdf", type: "", bytes: new Uint8Array() })).toMatchObject(

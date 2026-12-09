@@ -13,11 +13,17 @@ export async function apiRequest<T>(
 ): Promise<ApiResult<T>> {
   let response: Response;
   try {
-    response = await fetch(url, {
-      method,
-      headers: { "content-type": "application/json" },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
+    // FormData (a file upload) sets its own multipart content type.
+    response = await fetch(
+      url,
+      body instanceof FormData
+        ? { method, body }
+        : {
+            method,
+            headers: { "content-type": "application/json" },
+            body: body === undefined ? undefined : JSON.stringify(body),
+          },
+    );
   } catch {
     return {
       ok: false,
