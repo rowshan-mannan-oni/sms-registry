@@ -41,3 +41,12 @@ export const LATE_ENROLMENT_PAYMENT_DAYS = 30;
 
 /** Largest single payment or charge staff can enter (£100,000), to catch typos. */
 export const MAX_AMOUNT_PENCE = 10_000_000;
+
+/** Upload limit. Vercel refuses request bodies over 4.5 MB, so files stay under that. */
+export const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
+
+/** Coursework file types: extension → the MIME type we store and serve. */
+export const SUBMISSION_FILE_TYPES = {
+  pdf: "application/pdf",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+} as const;

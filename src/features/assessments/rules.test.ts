@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { decideSubmission, isLate, type SubmissionAttempt } from "./rules";
+import {
+  checkSubmissionFile,
+  cleanFileName,
+  decideSubmission,
+  isLate,
+  type SubmissionAttempt,
+} from "./rules";
 
 const deadline = new Date("2026-12-01T12:00:00Z");
 
@@ -66,5 +72,81 @@ describe("decideSubmission", () => {
 
   it("refuses students from another programme", () => {
     expect(decideSubmission(attempt({ studentProgrammeId: "prog-ds" })).allowed).toBe(false);
+  });
+});
+
+describe("checkSubmissionFile", () => {
+  const bytes = (text: string) => new TextEncoder().encode(text);
+  const pdf = bytes("%PDF-1.4\n...");
+  const docx = bytes("PK\x03\x04....[Content_Types].xml....word/document.xml....");
+  const xlsx = bytes("PK\x03\x04....[Content_Types].xml....xl/workbook.xml....");
+  const exe = bytes("MZ\x90\x00 this program cannot be run in DOS mode");
+
+  it("accepts a real PDF and a real .docx, and stores our own MIME type", () => {
+    expect(checkSubmissionFile({ name: "Essay.PDF", type: "application/pdf", bytes: pdf })).toEqual(
+      {
+        ok: true,
+        extension: "pdf",
+        mimeType: "application/pdf",
+        displayName: "Essay.PDF",
+      },
+    );
+    const word = checkSubmissionFile({ name: "essay.docx", type: "", bytes: docx });
+    expect(word.ok && word.mimeType).toBe(
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    );
+  });
+
+  it.each([
+    ["an .exe renamed to .pdf", { name: "essay.pdf", type: "application/pdf", bytes: exe }],
+    ["a spreadsheet renamed to .docx", { name: "essay.docx", type: "", bytes: xlsx }],
+    ["a PDF named .docx", { name: "essay.docx", type: "", bytes: pdf }],
+    ["a type that contradicts the name", { name: "essay.pdf", type: "text/html", bytes: pdf }],
+  ])("refuses %s", (_label, file) => {
+    expect(checkSubmissionFile(file)).toMatchObject({
+      ok: false,
+      error: expect.stringMatching(/aren't a real/),
+    });
+  });
+
+  it.each(["essay.exe", "essay", "essay.doc", "essay.pdf.exe"])(
+    "refuses the name %j",
+    (name) => {
+      expect(checkSubmissionFile({ name, type: "", bytes: pdf })).toMatchObject({ ok: false });
+    },
+  );
+
+  it("refuses an empty file and one over 4 MB", () => {
+    expect(checkSubmissionFile({ name: "a.pdf", type: "", bytes: new Uint8Array() })).toMatchObject(
+      {
+        ok: false,
+        error: expect.stringMatching(/empty/),
+      },
+    );
+    const big = new Uint8Array(4 * 1024 * 1024 + 1);
+    big.set(pdf);
+    expect(checkSubmissionFile({ name: "a.pdf", type: "", bytes: big })).toMatchObject({
+      ok: false,
+      error: "The file is 4.1 MB. The limit is 4 MB.",
+    });
+  });
+});
+
+describe("cleanFileName", () => {
+  it("keeps only the last part of a path", () => {
+    expect(cleanFileName("../../etc/passwd.pdf")).toBe("passwd.pdf");
+    expect(cleanFileName("C:\\Users\\amy\\essay.pdf")).toBe("essay.pdf");
+  });
+
+  it("removes control and invisible characters, keeps real Unicode", () => {
+    expect(cleanFileName("invoice\u202Efdp.exe")).toBe("invoicefdp.exe");
+    expect(cleanFileName("line\nbreak\u0000.pdf")).toBe("linebreak.pdf");
+    expect(cleanFileName("Zoë Nguyễn – essay 📄.pdf")).toBe("Zoë Nguyễn – essay 📄.pdf");
+  });
+
+  it("shortens a very long name but keeps the extension", () => {
+    const name = cleanFileName(`${"a".repeat(300)}.docx`);
+    expect(name).toHaveLength(150);
+    expect(name.endsWith(".docx")).toBe(true);
   });
 });
