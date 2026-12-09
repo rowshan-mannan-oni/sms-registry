@@ -42,6 +42,17 @@ Open http://localhost:3000. Check the database connection at http://localhost:30
 
 The demo data is generated relative to today's date, so overdue fees, open assessments and upcoming deadlines always look realistic.
 
+### Demo accounts
+
+Every account uses the password **`registry-demo`**.
+
+| Role    | Email                                                      | Notes                                       |
+| ------- | ---------------------------------------------------------- | ------------------------------------------- |
+| Staff   | `registry@uni.example`                                     | Registry officer: full access               |
+| Student | `oliver.bennett@uni.example`                               | Overdue fees, so results are withheld       |
+| Student | `amelia.clarke@uni.example`                                | Fully paid, results published               |
+| Student | any seeded student: `firstname.lastname@uni.example`       | The seed prints the full list               |
+
 ## Environment variables
 
 | Variable       | Description                  | Example                                                |

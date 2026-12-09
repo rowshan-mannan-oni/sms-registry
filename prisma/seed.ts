@@ -3,7 +3,8 @@
 // Every date is relative to today, so each edge case below stays true whenever
 // the seed is run: overdue fees stay overdue, open assessments stay open.
 //
-// Logins are added in Phase 2. Submissions (with files) are added in Phase 5.
+// Every account (staff and students) uses DEMO_PASSWORD, listed in the README.
+// Submissions (with files) are added in Phase 5.
 
 import "dotenv/config";
 import type {
@@ -15,6 +16,7 @@ import type {
   PaymentMethod,
   WithholdReason,
 } from "@/generated/prisma/enums";
+import { hashPassword } from "@/features/auth/password";
 import { summariseAccount, tuitionFeePence } from "@/features/fees/rules";
 import { classify } from "@/features/results/rules";
 import { allocateStudentNumber } from "@/features/students/service";
@@ -356,6 +358,12 @@ const students: SeedStudent[] = [
   },
 ];
 
+// ─── Logins ──────────────────────────────────────────────────────────────────
+
+const DEMO_PASSWORD = "registry-demo";
+
+const staff = [{ name: "Sarah Mitchell", email: "registry@uni.example" }];
+
 // ─── Seeding ────────────────────────────────────────────────────────────────
 
 function emailFor(fullName: string): string {
@@ -369,6 +377,8 @@ async function main() {
   await db.$transaction(
     async (tx) => {
       // Children before parents: foreign keys use ON DELETE RESTRICT.
+      await tx.session.deleteMany();
+      await tx.user.deleteMany();
       await tx.mark.deleteMany();
       await tx.submission.deleteMany();
       await tx.assessment.deleteMany();
@@ -379,6 +389,12 @@ async function main() {
       await tx.studentNumberCounter.deleteMany();
       await tx.module.deleteMany();
       await tx.programme.deleteMany();
+
+      for (const s of staff) {
+        await tx.user.create({
+          data: { ...s, role: "STAFF", passwordHash: await hashPassword(DEMO_PASSWORD) },
+        });
+      }
 
       const programmeIds = new Map<ProgrammeCode, string>();
       for (const p of programmes) {
@@ -443,17 +459,21 @@ async function main() {
           })),
         ];
 
+        const email = emailFor(s.fullName);
         await tx.student.create({
           data: {
             studentNumber: await allocateStudentNumber(tx, s.intakeYear),
             fullName: s.fullName,
-            email: emailFor(s.fullName),
+            email,
             dateOfBirth: dateOnly(s.dateOfBirth),
             programmeId: programmeIds.get(s.programme)!,
             academicYear: s.academicYear,
             feeStatus: s.feeStatus,
             status: finalStatus,
             createdAt: enrolledAt,
+            user: {
+              create: { email, role: "STUDENT", passwordHash: await hashPassword(DEMO_PASSWORD) },
+            },
             statusChanges: { create: statusChanges },
             feeCharges: { create: charges },
             payments: {
@@ -491,7 +511,7 @@ async function main() {
 async function printSummary() {
   const seeded = await db.student.findMany({
     orderBy: { studentNumber: "asc" },
-    include: { programme: true, feeCharges: true, payments: true, marks: true },
+    include: { programme: true, feeCharges: true, payments: true, marks: true, user: true },
   });
 
   console.table(
@@ -500,6 +520,7 @@ async function printSummary() {
       return {
         id: s.studentNumber,
         name: s.fullName,
+        login: s.user?.email,
         programme: s.programme.code,
         fee: s.feeStatus,
         status: s.status,
@@ -511,6 +532,8 @@ async function printSummary() {
       };
     }),
   );
+  console.log(`Staff login: ${staff.map((s) => s.email).join(", ")}`);
+  console.log(`Password for every account: ${DEMO_PASSWORD}`);
   console.log(`Seeded for ${currentSession}, relative to ${today.toISOString().slice(0, 10)}.`);
 }
 
