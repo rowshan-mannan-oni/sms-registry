@@ -2,7 +2,6 @@
 
 import type { BadgeTone } from "@/components/shared/status-badge";
 import type { FeeChargeType, PaymentMethod } from "@/generated/prisma/enums";
-import { formatMoney } from "@/lib/format";
 import type { AccountSummary } from "./rules";
 
 export const PAYMENT_METHOD_LABEL: Record<PaymentMethod, string> = {
@@ -24,7 +23,6 @@ export const CHARGE_TYPE_LABEL: Record<FeeChargeType, string> = {
 export function accountStatus(summary: AccountSummary): { label: string; tone: BadgeTone } {
   if (summary.isOverdue) return { label: "Overdue", tone: "alert" };
   if (summary.outstandingPence > 0) return { label: "Owed, not yet due", tone: "warning" };
-  if (summary.creditPence > 0)
-    return { label: `In credit ${formatMoney(summary.creditPence)}`, tone: "positive" };
+  if (summary.creditPence > 0) return { label: "In credit", tone: "positive" };
   return { label: "Paid in full", tone: "positive" };
 }

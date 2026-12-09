@@ -39,8 +39,7 @@ export default async function StudentOverviewPage() {
         </h2>
         <FeeAccount account={account} />
         <p className="text-muted-ink text-[14px]">
-          Questions about your account? Contact the Registry. Payments can take a few working days
-          to appear here.
+          Questions about your account? Contact the Registry.
         </p>
       </section>
       <p className="text-muted-ink mt-6">Your coursework and results will appear here.</p>
