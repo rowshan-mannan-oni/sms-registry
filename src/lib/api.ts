@@ -1,0 +1,130 @@
+// One wrapper for every API route handler, so they all behave the same way:
+//   - access is checked first (401 not signed in, 403 wrong role)
+//   - success is { data }, failure is { error: { code, message, fields? } }
+//   - expected errors (AppError, database conflicts) get a clear message and status
+//   - anything unexpected is logged and returns a plain 500, never internal details
+
+import type { z } from "zod";
+import { getSession, type Session } from "@/features/auth/session";
+import {
+  AppError,
+  BadRequestError,
+  ConflictError,
+  ForbiddenError,
+  NotFoundError,
+  RuleError,
+  UnauthorizedError,
+  ValidationError,
+} from "./errors";
+
+type Access = "STAFF" | "STUDENT" | "SIGNED_IN";
+
+type Handler<P> = (
+  request: Request,
+  context: { params: P; session: Session },
+) => Promise<Response | unknown>;
+
+export function apiHandler<P = Record<string, never>>(access: Access, handler: Handler<P>) {
+  return async (request: Request, context: { params: Promise<P> }): Promise<Response> => {
+    try {
+      const session = await getSession();
+      if (!session) throw new UnauthorizedError();
+      if (access !== "SIGNED_IN" && session.role !== access) throw new ForbiddenError();
+
+      const result = await handler(request, { params: await context.params, session });
+      return result instanceof Response ? result : Response.json({ data: result ?? null });
+    } catch (error) {
+      return errorResponse(error);
+    }
+  };
+}
+
+/** 201 Created, for handlers that make a new record. */
+export function created(data: unknown): Response {
+  return Response.json({ data }, { status: 201 });
+}
+
+/** Reads and validates a JSON body. Requiring the JSON content type also blocks
+ *  cross-site plain HTML forms, which can't send it. */
+export async function parseBody<S extends z.ZodType>(
+  request: Request,
+  schema: S,
+): Promise<z.infer<S>> {
+  if (!request.headers.get("content-type")?.includes("application/json")) {
+    throw new BadRequestError("Send the request body as JSON.");
+  }
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    throw new BadRequestError("The request body isn't valid JSON.");
+  }
+  return validate(schema, body);
+}
+
+/** Validates query parameters (?page=2&status=ENROLLED). */
+export function parseQuery<S extends z.ZodType>(request: Request, schema: S): z.infer<S> {
+  return validate(schema, Object.fromEntries(new URL(request.url).searchParams));
+}
+
+function validate<S extends z.ZodType>(schema: S, input: unknown): z.infer<S> {
+  const result = schema.safeParse(input);
+  if (result.success) return result.data;
+
+  const fields: Record<string, string[]> = {};
+  for (const issue of result.error.issues) {
+    const key = issue.path.join(".") || "_";
+    (fields[key] ??= []).push(issue.message);
+  }
+  throw new ValidationError(fields);
+}
+
+// Friendly messages for unique constraints, by constraint name (see the migrations).
+const DUPLICATE_MESSAGES: Record<string, string> = {
+  Student_email_key: "A student with this email already exists.",
+  User_email_key: "An account with this email already exists.",
+  Payment_reference_active_key:
+    "This reference is already used by another payment. Check the receipt or void the earlier payment.",
+  Programme_code_key: "A programme with this code already exists.",
+  Module_code_key: "A module with this code already exists.",
+};
+
+/** Turns any thrown error into the API's JSON error response. */
+export function errorResponse(error: unknown): Response {
+  const known = toAppError(error);
+  if (!known) {
+    console.error("Unexpected API error:", error);
+    return Response.json(
+      { error: { code: "INTERNAL_ERROR", message: "Something went wrong. Try again." } },
+      { status: 500 },
+    );
+  }
+  const { status, code, message, fields } = known;
+  return Response.json({ error: { code, message, ...(fields && { fields }) } }, { status });
+}
+
+function toAppError(error: unknown): AppError | null {
+  if (error instanceof AppError) return error;
+
+  // Prisma's known database errors. Their raw messages can contain whole rows of
+  // data, so only our own messages are ever sent back.
+  const prisma = error as { code?: string; meta?: Record<string, unknown> } | null;
+  const cause = (prisma?.meta?.driverAdapterError as { cause?: Record<string, unknown> })?.cause;
+
+  switch (prisma?.code) {
+    case "P2002": {
+      const constraint = (cause?.constraint as { index?: string } | undefined)?.index ?? "";
+      return new ConflictError(DUPLICATE_MESSAGES[constraint] ?? "This record already exists.");
+    }
+    case "P2025":
+      return new NotFoundError();
+    case "P2003":
+      return new RuleError("A record this depends on doesn't exist.");
+  }
+  // A CHECK constraint caught something validation missed: refuse, don't crash.
+  if (cause?.originalCode === "23514") {
+    console.error("CHECK constraint violated:", cause.originalMessage);
+    return new RuleError("This change breaks a data rule and wasn't saved.");
+  }
+  return null;
+}
