@@ -19,7 +19,14 @@ const ACTIONS = {
   },
 } as const;
 
-export function AssessmentStatusDialog({ id, status }: { id: string; status: AssessmentStatus }) {
+/** Close or reopen a published assessment. Drafts are published with `PublishDialog`. */
+export function AssessmentStatusDialog({
+  id,
+  status,
+}: {
+  id: string;
+  status: Exclude<AssessmentStatus, "DRAFT">;
+}) {
   const action = ACTIONS[status];
   return (
     <FormDialog

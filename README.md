@@ -49,7 +49,7 @@ Every account uses the password **`registry-demo`**.
 | Role    | Email                                                      | Notes                                       |
 | ------- | ---------------------------------------------------------- | ------------------------------------------- |
 | Staff   | `registry@uni.example`                                     | Registry: students, fees, staff accounts; views assessments |
-| Staff   | `academic@uni.example`                                     | Academic: creates and closes assessments    |
+| Staff   | `academic@uni.example`                                     | Academic: writes, publishes and closes assessments |
 | Student | `oliver.bennett@uni.example`                               | Overdue fees, so results are withheld       |
 | Student | `amelia.clarke@uni.example`                                | Fully paid, results published               |
 | Student | any seeded student: `firstname.lastname@uni.example`       | The seed prints the full list               |
@@ -97,4 +97,5 @@ New and reset accounts get a temporary password, shown once, and must choose the
 - **Instalment plans.** Tuition is one charge with one due date. Splitting it into instalments (e.g. Oct / Jan / Apr, or Student Loan Company portions) would make "overdue" apply to each instalment.
 - **Upload straight to storage.** Files go through the app's server, so they're capped at 4 MB (Vercel refuses request bodies over 4.5 MB). Uploading from the browser directly to file storage would lift the cap.
 - **Change a deadline, and grant extensions.** Deadlines are set when an assessment is created. Editing them, and per-student extensions that aren't flagged late, are the next steps. A submission's late flag is fixed when it's made, so moving a deadline never rewrites history.
+- **Richer briefs.** A brief is plain text (paragraphs, lists and links) plus files. Headings and bold, scheduled publishing, and a comment thread per assessment would make it closer to a full learning platform. Each needs a safe-HTML policy or a notification channel first.
 - **Assessments per session.** An assessment belongs to a module, not to a session, so "who should submit" means students on the programme who enrolled before the deadline.

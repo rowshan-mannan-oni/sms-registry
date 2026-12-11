@@ -16,7 +16,17 @@ const assessmentSummary = {
   },
 } as const;
 
-/** Staff list: open first (nearest deadline first), then closed (most recent first), with counts. */
+const LIST_ORDER = { DRAFT: 0, OPEN: 1, CLOSED: 2 } as const;
+
+const attachmentSummary = {
+  orderBy: { uploadedAt: "asc" },
+  select: { id: true, fileName: true, mimeType: true, sizeBytes: true },
+} as const;
+
+/**
+ * Staff list: drafts, then open (nearest deadline first), then closed (most recent
+ * first), with counts.
+ */
 export async function listAssessments() {
   const [assessments, submissions] = await Promise.all([
     db.assessment.findMany({ select: assessmentSummary }),
@@ -29,10 +39,8 @@ export async function listAssessments() {
     .map((a) => ({ ...a, onTime: counts(a.id, false), late: counts(a.id, true) }))
     .toSorted((a, b) =>
       a.status !== b.status
-        ? a.status === "OPEN"
-          ? -1
-          : 1
-        : (a.deadline.getTime() - b.deadline.getTime()) * (a.status === "OPEN" ? 1 : -1),
+        ? LIST_ORDER[a.status] - LIST_ORDER[b.status]
+        : (a.deadline.getTime() - b.deadline.getTime()) * (a.status === "CLOSED" ? -1 : 1),
     );
 }
 
@@ -44,6 +52,11 @@ export async function getAssessmentDetail(assessmentId: string) {
     where: { id: assessmentId },
     select: {
       ...assessmentSummary,
+      moduleId: true,
+      instructions: true,
+      publishedAt: true,
+      briefUpdatedAt: true,
+      attachments: attachmentSummary,
       submissions: {
         orderBy: { submittedAt: "asc" },
         select: {
@@ -75,14 +88,32 @@ export async function getAssessmentDetail(assessmentId: string) {
 
 export type AssessmentDetail = NonNullable<Awaited<ReturnType<typeof getAssessmentDetail>>>;
 
-/** A student's assessments (their programme's, from after they enrolled), with their submission. */
-export async function listStudentAssessments(studentId: string) {
-  const student = await db.student.findUniqueOrThrow({
+type StudentScope = { programmeId: string; createdAt: Date };
+
+/**
+ * What a student can see: published assessments of their programme, due after they
+ * enrolled. The one definition used by the list, the assignment page and file downloads.
+ */
+function visibleTo(student: StudentScope) {
+  return {
+    status: { not: "DRAFT" },
+    module: { programmeId: student.programmeId },
+    deadline: { gt: student.createdAt },
+  } as const;
+}
+
+function studentScope(studentId: string) {
+  return db.student.findUniqueOrThrow({
     where: { id: studentId },
     select: { status: true, programmeId: true, createdAt: true },
   });
+}
+
+/** A student's assessments (their programme's, from after they enrolled), with their submission. */
+export async function listStudentAssessments(studentId: string) {
+  const student = await studentScope(studentId);
   const assessments = await db.assessment.findMany({
-    where: { module: { programmeId: student.programmeId }, deadline: { gt: student.createdAt } },
+    where: visibleTo(student),
     orderBy: { deadline: "asc" },
     select: {
       ...assessmentSummary,
@@ -104,6 +135,56 @@ export async function listStudentAssessments(studentId: string) {
 export type StudentAssessment = Awaited<
   ReturnType<typeof listStudentAssessments>
 >["assessments"][number];
+
+/** One assessment as the student sees it: the brief, its files and their own work. Null if hidden. */
+export async function getStudentAssessment(studentId: string, assessmentId: string) {
+  const student = await studentScope(studentId);
+  const assessment = await db.assessment.findFirst({
+    where: { id: assessmentId, ...visibleTo(student) },
+    select: {
+      ...assessmentSummary,
+      instructions: true,
+      publishedAt: true,
+      briefUpdatedAt: true,
+      attachments: attachmentSummary,
+      submissions: {
+        where: { studentId },
+        select: {
+          id: true,
+          fileName: true,
+          sizeBytes: true,
+          submittedAt: true,
+          isLate: true,
+          attemptCount: true,
+        },
+      },
+    },
+  });
+  if (!assessment) return null;
+  const { submissions, ...rest } = assessment;
+  return { student, assessment: { ...rest, submission: submissions[0] ?? null } };
+}
+
+/**
+ * A brief file, if this user may download it: any member of staff, or a student who can
+ * see the assessment. Null otherwise, so the route answers 404 either way.
+ */
+export async function getAttachmentFile(
+  attachmentId: string,
+  viewer: { staff: true } | { studentId: string },
+) {
+  const where =
+    "staff" in viewer
+      ? { id: attachmentId }
+      : {
+          id: attachmentId,
+          assessment: visibleTo(await studentScope(viewer.studentId)),
+        };
+  return db.assessmentAttachment.findFirst({
+    where,
+    select: { fileName: true, mimeType: true, storageKey: true },
+  });
+}
 
 /** For downloads. Ownership is checked by the caller. */
 export function getSubmissionFile(submissionId: string) {

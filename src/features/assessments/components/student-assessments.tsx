@@ -1,81 +1,67 @@
+import Link from "next/link";
 import { EmptyState } from "@/components/shared/empty-state";
 import { StatusBadge } from "@/components/shared/status-badge";
-import { formatDateTime } from "@/lib/format";
-import { dueWording, studentAssessmentBadge } from "../display";
+import {
+  dueWording,
+  groupStudentAssessments,
+  STUDENT_GROUP_TITLE,
+  studentAssessmentBadge,
+} from "../display";
 import type { listStudentAssessments } from "../queries";
-import { decideSubmission } from "../rules";
-import { UploadForm } from "./upload-form";
 
 type Props = Awaited<ReturnType<typeof listStudentAssessments>>;
 
-/** Each assessment: deadline, what the student has handed in, and upload if it's allowed now. */
+/** A student's assessments grouped by what to do first; each opens its own page. */
 export function StudentAssessments({ student, assessments }: Props) {
-  if (assessments.length === 0) return <EmptyState title="No assessments yet" />;
+  if (assessments.length === 0) {
+    return (
+      <EmptyState title="No assessments yet">
+        Your tutors’ assessments appear here once they’re published.
+      </EmptyState>
+    );
+  }
   const now = new Date();
+  const enrolled = student.status === "ENROLLED";
 
   return (
-    <ul className="divide-border border-border divide-y border-y">
-      {assessments.map((a) => {
-        const badge = studentAssessmentBadge(a, student.status === "ENROLLED", now);
-        // The same rule the upload API applies, so the page never offers what the server refuses.
-        const decision = decideSubmission({
-          now,
-          studentStatus: student.status,
-          studentProgrammeId: student.programmeId,
-          assessment: { ...a, programmeId: a.module.programmeId },
-          existing: a.submission,
-        });
-
-        return (
-          <li key={a.id} className="flex flex-col gap-3 py-4">
-            <div className="flex flex-wrap items-start justify-between gap-2">
-              <div className="min-w-0">
-                <p className="font-semibold">{a.title}</p>
-                <p className="text-muted-ink text-[14px]">
-                  {a.module.code} {a.module.title} · Deadline {formatDateTime(a.deadline)}
-                  {a.status === "OPEN" && ` (${dueWording(a.deadline, now).toLowerCase()})`}
-                </p>
-              </div>
-              <StatusBadge tone={badge.tone}>{badge.label}</StatusBadge>
-            </div>
-
-            {a.submission && (
-              <p className="text-[14px]">
-                <a
-                  href={`/api/submissions/${a.submission.id}/file`}
-                  className="text-ledger font-semibold break-all underline-offset-4 hover:underline"
-                >
-                  {a.submission.fileName}
-                </a>
-                <span className="text-muted-ink">
-                  {" "}
-                  submitted {formatDateTime(a.submission.submittedAt)}
-                  {a.submission.attemptCount > 1 && `, version ${a.submission.attemptCount}`}
-                </span>
-              </p>
-            )}
-
-            {decision.allowed ? (
-              <UploadForm
-                assessmentId={a.id}
-                isResubmission={decision.isResubmission}
-                hint={
-                  decision.isLate
-                    ? "The deadline has passed. You can still submit, but it will be marked late, and you can’t replace it afterwards."
-                    : decision.isResubmission
-                      ? "A new version replaces your current file. You can do this until the deadline. PDF or Word (.docx), up to 4 MB."
-                      : "PDF or Word (.docx), up to 4 MB. You can replace it until the deadline."
-                }
-              />
-            ) : (
-              // Closed and already handed in needs no explanation.
-              !(a.status === "CLOSED" && a.submission) && (
-                <p className="text-muted-ink text-[14px]">{decision.reason}</p>
-              )
-            )}
-          </li>
-        );
-      })}
-    </ul>
+    <div className="flex flex-col gap-8">
+      {groupStudentAssessments(assessments, now).map(({ group, items }) => (
+        <section key={group} aria-labelledby={`${group}-heading`} className="flex flex-col gap-2">
+          <h2 id={`${group}-heading`} className="text-lg font-semibold">
+            {STUDENT_GROUP_TITLE[group]}{" "}
+            <span className="text-muted-ink font-normal tabular-nums">({items.length})</span>
+          </h2>
+          <ul className="divide-border border-border divide-y border-y">
+            {items.map((a) => {
+              const badge = studentAssessmentBadge(a, enrolled, now);
+              return (
+                <li key={a.id} className="relative flex items-start justify-between gap-3 py-3">
+                  <div className="min-w-0">
+                    {/* The link's ::after covers the row, so the whole row opens the assessment. */}
+                    <Link
+                      href={`/student/assessments/${a.id}`}
+                      className="focus-visible:after:outline-ring font-semibold after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2"
+                    >
+                      {a.title}
+                    </Link>
+                    <p className="text-muted-ink text-[14px]">
+                      {a.module.code} {a.module.title}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 flex-col items-end gap-1 text-right">
+                    <StatusBadge tone={badge.tone}>{badge.label}</StatusBadge>
+                    {!a.submission && a.status === "OPEN" && (
+                      <span className="text-muted-ink text-[14px]">
+                        {dueWording(a.deadline, now)}
+                      </span>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ))}
+    </div>
   );
 }

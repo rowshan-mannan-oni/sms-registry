@@ -1,25 +1,166 @@
 // Use cases that change assessments and submissions.
 
 import { randomUUID } from "node:crypto";
+import type { AssessmentStatus } from "@/generated/prisma/enums";
 import { db } from "@/lib/db";
 import { fromLondonDateTime } from "@/lib/dates";
 import { ConflictError, NotFoundError, RuleError, ValidationError } from "@/lib/errors";
 import { deleteFile, saveFile } from "@/lib/storage";
 import { checkSubmissionFile, decideSubmission, type UploadedFile } from "./rules";
-import type { AssessmentInput, AssessmentStatusInput } from "./schemas";
+import type { AssessmentInput, AssessmentStatusInput, BriefInput } from "./schemas";
 
-export async function createAssessment(input: AssessmentInput) {
+/** Most files a brief can have: enough for a brief, a marking grid and some reading. */
+export const MAX_ATTACHMENTS = 10;
+
+/** The deadline (UK time) must be in the future and the module must exist. */
+async function checkModuleAndDeadline(input: { moduleId: string; deadline: string }) {
   const deadline = fromLondonDateTime(input.deadline)!; // the schema checked it
   const fields: Record<string, string[]> = {};
   if (deadline <= new Date()) fields.deadline = ["The deadline must be in the future."];
   const moduleExists = await db.module.count({ where: { id: input.moduleId } });
   if (!moduleExists) fields.moduleId = ["Choose a module from the list."];
   if (Object.keys(fields).length > 0) throw new ValidationError(fields);
+  return deadline;
+}
 
+/** A new assessment starts as a draft: students see nothing until it's published. */
+export async function createAssessment(input: AssessmentInput) {
+  const deadline = await checkModuleAndDeadline(input);
   return db.assessment.create({
-    data: { title: input.title, moduleId: input.moduleId, deadline },
+    data: { title: input.title, moduleId: input.moduleId, deadline, status: "DRAFT" },
     select: { id: true, title: true, deadline: true },
   });
+}
+
+async function findAssessment(assessmentId: string) {
+  const assessment = await db.assessment.findUnique({
+    where: { id: assessmentId },
+    select: { status: true },
+  });
+  if (!assessment) throw new NotFoundError("This assessment doesn't exist.");
+  return assessment;
+}
+
+/**
+ * Saves the title and instructions, and while it's a draft the module and deadline.
+ * Once students can see it, module and deadline are fixed (work may already be in), and
+ * each change is stamped so students see "Updated".
+ * shortcut: two academics saving the same brief at once means the last save wins; add a
+ * version check if co-editing becomes common.
+ */
+export async function updateBrief(assessmentId: string, input: BriefInput) {
+  const { status } = await findAssessment(assessmentId);
+  const draft = status === "DRAFT";
+  const { moduleId, deadline } = input;
+  let timing = {};
+  if (moduleId !== undefined || deadline !== undefined) {
+    if (!draft) {
+      throw new RuleError(
+        "The module and deadline can't change once students can see the assessment.",
+      );
+    }
+    if (moduleId === undefined || deadline === undefined) {
+      throw new ValidationError({
+        [moduleId === undefined ? "moduleId" : "deadline"]: [
+          "Send the module and deadline together.",
+        ],
+      });
+    }
+    timing = { moduleId, deadline: await checkModuleAndDeadline({ moduleId, deadline }) };
+  }
+  return db.assessment.update({
+    where: { id: assessmentId },
+    data: {
+      title: input.title,
+      instructions: input.instructions,
+      ...timing,
+      ...(!draft && { briefUpdatedAt: new Date() }),
+    },
+    select: { id: true, title: true },
+  });
+}
+
+/** Makes a draft visible to students. Refused once the deadline has passed. */
+export async function publishAssessment(assessmentId: string) {
+  const now = new Date();
+  const { count } = await db.assessment.updateMany({
+    where: { id: assessmentId, status: "DRAFT", deadline: { gt: now } },
+    data: { status: "OPEN", publishedAt: now },
+  });
+  if (count === 0) {
+    const assessment = await db.assessment.findUnique({
+      where: { id: assessmentId },
+      select: { status: true },
+    });
+    if (!assessment) throw new NotFoundError("This assessment doesn't exist.");
+    if (assessment.status !== "DRAFT") {
+      throw new ConflictError("This assessment has already been published. Reload the page.");
+    }
+    throw new RuleError("The deadline has passed. Change the deadline before publishing.");
+  }
+  return { status: "OPEN" as const, publishedAt: now };
+}
+
+/** Once students can see the brief, a change to its files is shown to them as "Updated". */
+function stampUpdated(assessmentId: string, status: AssessmentStatus) {
+  if (status === "DRAFT") return [];
+  return [
+    db.assessment.update({ where: { id: assessmentId }, data: { briefUpdatedAt: new Date() } }),
+  ];
+}
+
+/** Adds a file for students to the brief (PDF or Word, checked by content like submissions). */
+export async function addAttachment(assessmentId: string, upload: UploadedFile) {
+  const file = checkSubmissionFile(upload);
+  if (!file.ok) throw new ValidationError({ file: [file.error] });
+  const { status } = await findAssessment(assessmentId);
+  // shortcut: two uploads at the same moment can both pass this count and make 11 files;
+  // harmless, so no lock.
+  const count = await db.assessmentAttachment.count({ where: { assessmentId } });
+  if (count >= MAX_ATTACHMENTS) {
+    throw new RuleError(`A brief can have up to ${MAX_ATTACHMENTS} files. Remove one first.`);
+  }
+
+  const storageKey = `briefs/${assessmentId}/${randomUUID()}.${file.extension}`;
+  await saveFile(storageKey, upload.bytes);
+  try {
+    const [attachment] = await db.$transaction([
+      db.assessmentAttachment.create({
+        data: {
+          assessmentId,
+          fileName: file.displayName,
+          storageKey,
+          mimeType: file.mimeType,
+          sizeBytes: upload.bytes.length,
+        },
+        select: { id: true, fileName: true, sizeBytes: true },
+      }),
+      ...stampUpdated(assessmentId, status),
+    ]);
+    return attachment;
+  } catch (error) {
+    await deleteFile(storageKey);
+    throw error;
+  }
+}
+
+/** Removes a file from the brief. Students who downloaded it keep their copy, of course. */
+export async function removeAttachment(assessmentId: string, attachmentId: string) {
+  const { status } = await findAssessment(assessmentId);
+  const attachment = await db.assessmentAttachment.findFirst({
+    where: { id: attachmentId, assessmentId },
+    select: { storageKey: true },
+  });
+  if (!attachment) throw new NotFoundError("This file has already been removed.");
+  await db.$transaction([
+    db.assessmentAttachment.delete({ where: { id: attachmentId } }),
+    ...stampUpdated(assessmentId, status),
+  ]);
+  // The row is gone, so nobody can reach the file; a failure here only leaves it unused.
+  await deleteFile(attachment.storageKey).catch((error) =>
+    console.error("Couldn't delete a removed brief file:", error),
+  );
+  return { removed: true };
 }
 
 /**
@@ -68,7 +209,10 @@ export async function submitWork(studentId: string, assessmentId: string, upload
       select: { id: true, submittedAt: true, storageKey: true, attemptCount: true },
     }),
   ]);
-  if (!student || !assessment) throw new NotFoundError("This assessment doesn't exist.");
+  // A draft doesn't exist as far as students are concerned.
+  if (!student || !assessment || assessment.status === "DRAFT") {
+    throw new NotFoundError("This assessment doesn't exist.");
+  }
 
   const decision = decideSubmission({
     now,

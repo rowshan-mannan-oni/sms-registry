@@ -26,6 +26,8 @@ type Props = {
   children: (errorsFor: (field: string) => string[] | undefined) => ReactNode;
   /** Show this after success instead of closing, e.g. a one-time password. */
   result?: (data: never) => ReactNode;
+  /** Go to this page after success instead, e.g. the record just created. */
+  redirectTo?: (data: never) => string;
 };
 
 /**
@@ -41,6 +43,7 @@ export function FormDialog({
   url,
   children,
   result,
+  redirectTo,
 }: Props) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -63,6 +66,7 @@ export function FormDialog({
     const response = await apiRequest(method, url, form);
     setPending(false);
     if (!response.ok) return setError(response.error);
+    if (redirectTo) return router.push(redirectTo(response.data as never));
     router.refresh();
     if (result) setDone({ data: response.data });
     else onOpenChange(false);
