@@ -2,6 +2,7 @@
 
 import { z } from "zod";
 import { WithholdReason } from "@/generated/prisma/enums";
+import { calendarDate } from "@/lib/schemas";
 
 /**
  * The marksheet sends every row it shows: a whole number, or null for an empty cell.
@@ -29,16 +30,28 @@ const seenAt = z.coerce.date({ error: "Reload the page and try again." });
 /** An academic publishes an assessment's unreleased marks. */
 export const publishMarksSchema = z.object({ seenAt });
 
+/** The Registry records the exam board's sign-off of an assessment's marks. */
+export const signOffSchema = z.object({
+  seenAt,
+  boardDate: calendarDate("Enter the date of the exam board."),
+});
+
+export type SignOffInput = z.infer<typeof signOffSchema>;
+
+/** One mark instead of all of the student's: optional on both decisions. */
+const markId = z.string().min(1).optional();
+
 /**
- * The Registry, per student: withhold with a reason (and a note for "Other"), or lift
- * the withhold. Overdue fees aren't a reason here: they hide results automatically.
+ * The Registry, per student (or one of their marks, with `markId`): withhold with a reason
+ * (and a note for "Other"), or lift the withhold. Overdue fees aren't a reason here: they hide results automatically.
  */
 export const releaseSchema = z.discriminatedUnion("decision", [
-  z.object({ decision: z.literal("LIFT"), seenAt }),
+  z.object({ decision: z.literal("LIFT"), seenAt, markId }),
   z
     .object({
       decision: z.literal("WITHHELD"),
       seenAt,
+      markId,
       reason: z.enum(WithholdReason).exclude(["OUTSTANDING_FEES"], { error: "Choose a reason." }),
       note: z
         .string()

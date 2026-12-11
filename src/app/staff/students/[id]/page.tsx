@@ -176,7 +176,7 @@ export default async function StudentRecordPage({ params }: Props) {
             />
           </div>
         )}
-        <StudentMarks marks={marks} feeHold={feeHold} />
+        <StudentMarks marks={marks} feeHold={feeHold} student={student} seenAt={seenAt} />
       </section>
 
       <section aria-labelledby="history-heading" className="flex flex-col gap-3">

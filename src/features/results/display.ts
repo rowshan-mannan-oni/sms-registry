@@ -1,11 +1,12 @@
 // How marks and results are shown: labels and badge colours.
 
 import type { BadgeTone } from "@/components/shared/status-badge";
-import type { MarkStatus, WithholdReason } from "@/generated/prisma/enums";
-import type { Classification } from "./rules";
+import type { WithholdReason } from "@/generated/prisma/enums";
+import type { Classification, MarkStage } from "./rules";
 
-export const MARK_STATUS: Record<MarkStatus, { label: string; tone: BadgeTone }> = {
-  DRAFT: { label: "Not released", tone: "neutral" },
+export const MARK_STAGE: Record<MarkStage, { label: string; tone: BadgeTone }> = {
+  AWAITING_SIGN_OFF: { label: "Awaiting sign-off", tone: "neutral" },
+  SIGNED_OFF: { label: "Signed off", tone: "strong" },
   PUBLISHED: { label: "Published", tone: "positive" },
   WITHHELD: { label: "Withheld", tone: "alert" },
 };

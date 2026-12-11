@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classify, feeHoldApplies, isValidScore, planMarkChange } from "./rules";
+import { classify, feeHoldApplies, isValidScore, markStage, planMarkChange } from "./rules";
 
 describe("classify", () => {
   it.each([
@@ -84,5 +84,19 @@ describe("feeHoldApplies", () => {
     expect(feeHoldApplies(true, new Date())).toBe(false);
     expect(feeHoldApplies(false, null)).toBe(false);
     expect(feeHoldApplies(false, new Date())).toBe(false);
+  });
+});
+
+describe("markStage", () => {
+  const signedOffAt = new Date("2026-12-01T10:00:00Z");
+
+  it("a draft waits for sign-off, then for publishing", () => {
+    expect(markStage({ status: "DRAFT", signedOffAt: null })).toBe("AWAITING_SIGN_OFF");
+    expect(markStage({ status: "DRAFT", signedOffAt })).toBe("SIGNED_OFF");
+  });
+
+  it("published and withheld marks keep their status", () => {
+    expect(markStage({ status: "PUBLISHED", signedOffAt })).toBe("PUBLISHED");
+    expect(markStage({ status: "WITHHELD", signedOffAt: null })).toBe("WITHHELD");
   });
 });
