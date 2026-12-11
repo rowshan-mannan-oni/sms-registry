@@ -35,3 +35,36 @@ export function addDays(date: Date, days: number): Date {
 export function daysBetween(from: Date, to: Date): number {
   return Math.round((to.getTime() - from.getTime()) / MS_PER_DAY);
 }
+
+const londonParts = new Intl.DateTimeFormat("en-CA", {
+  timeZone: TIMEZONE,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+
+/** A moment as UK wall-clock time, "2026-12-20T12:00" (the form of a datetime-local input). */
+export function toLondonDateTime(at: Date): string {
+  const p = Object.fromEntries(londonParts.formatToParts(at).map((x) => [x.type, x.value]));
+  return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
+}
+
+/**
+ * "2026-12-20T12:00" typed as UK time → the moment it means, so a 12:00 deadline is
+ * 12:00 in London in winter (GMT) and summer (BST). Returns null for a time that
+ * doesn't exist, like 30 February or 01:30 on the night the clocks go forward.
+ */
+export function fromLondonDateTime(local: string): Date | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(local);
+  if (!m) return null;
+  const asIfUtc = Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]);
+  // London is UTC+0 or UTC+1. Try both; keep the one that reads back as what was typed.
+  for (const offsetHours of [0, 1]) {
+    const at = new Date(asIfUtc - offsetHours * 60 * 60 * 1000);
+    if (toLondonDateTime(at) === local) return at;
+  }
+  return null;
+}

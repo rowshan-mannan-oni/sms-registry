@@ -21,8 +21,10 @@ datasource db {
 
 // ─── Enums ──────────────────────────────────────────────────────────────────
 
+/// Registry: student records, fees, releasing results. Academic: assessments and marking.
 enum Role {
-  STAFF
+  REGISTRY
+  ACADEMIC
   STUDENT
 }
 

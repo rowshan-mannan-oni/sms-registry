@@ -1,0 +1,50 @@
+"use client";
+
+import { FormDialog } from "@/components/shared/form-dialog";
+import { FormField } from "@/components/shared/form-field";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
+
+type Module = { id: string; code: string; title: string; programme: { code: string } };
+
+export function NewAssessmentDialog({ modules }: { modules: Module[] }) {
+  return (
+    <FormDialog
+      trigger={<Button>New assessment</Button>}
+      title="New assessment"
+      description="Students on the module’s programme can submit until you close it. Work after the deadline is accepted and marked late."
+      submitLabel="Create assessment"
+      method="POST"
+      url="/api/assessments"
+    >
+      {(errorsFor) => (
+        <>
+          <FormField name="title" label="Title" errors={errorsFor("title")}>
+            {(control) => <Input {...control} maxLength={200} required />}
+          </FormField>
+          <FormField name="moduleId" label="Module" errors={errorsFor("moduleId")}>
+            {(control) => (
+              <NativeSelect {...control} defaultValue="" required>
+                <option value="">Choose a module</option>
+                {modules.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.code} {m.title} ({m.programme.code})
+                  </option>
+                ))}
+              </NativeSelect>
+            )}
+          </FormField>
+          <FormField
+            name="deadline"
+            label="Deadline"
+            hint="UK time, whatever your computer’s time zone."
+            errors={errorsFor("deadline")}
+          >
+            {(control) => <Input {...control} type="datetime-local" required />}
+          </FormField>
+        </>
+      )}
+    </FormDialog>
+  );
+}

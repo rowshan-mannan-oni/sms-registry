@@ -3,7 +3,7 @@
 // Server Actions can be called directly, so a check in a layout alone is not enough.
 
 import { redirect } from "next/navigation";
-import { homeFor } from "./rules";
+import { homeFor, isStaff, type StaffRole } from "./rules";
 import { getSession, type Session } from "./session";
 
 export async function requireUser(): Promise<Session> {
@@ -12,11 +12,15 @@ export async function requireUser(): Promise<Session> {
   return session;
 }
 
-/** Staff only. Anyone else is sent to their own home. */
-export async function requireStaff(): Promise<Session & { role: "STAFF" }> {
+/**
+ * Staff only; with `only`, just that staff role. Students go to their own home,
+ * staff without the role to the staff home.
+ */
+export async function requireStaff(only?: StaffRole): Promise<Session & { role: StaffRole }> {
   const session = await requireUser();
-  if (session.role !== "STAFF") redirect(homeFor(session.role));
-  return session as Session & { role: "STAFF" };
+  if (!isStaff(session.role)) redirect(homeFor(session.role));
+  if (only && session.role !== only) redirect("/staff");
+  return session as Session & { role: StaffRole };
 }
 
 export type StudentSession = Session & {

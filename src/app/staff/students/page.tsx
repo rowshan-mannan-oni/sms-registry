@@ -12,7 +12,7 @@ import { studentFiltersSchema } from "@/features/students/schemas";
 export const metadata: Metadata = { title: "Students" };
 
 export default async function StudentsPage({ searchParams }: PageProps<"/staff/students">) {
-  await requireStaff();
+  await requireStaff("REGISTRY");
   const filters = studentFiltersSchema.parse(await searchParams);
   const [result, programmes, sessions] = await Promise.all([
     listStudents(filters),

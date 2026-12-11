@@ -8,8 +8,12 @@ import { requireStudent } from "@/features/auth/guards";
 import { parseTheme, THEME_COOKIE } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 
-// Fees, Coursework and Results are added as each phase lands.
-const STUDENT_NAV: readonly NavItem[] = [{ href: "/student", label: "Overview" }];
+// Results is added in Phase 6.
+const STUDENT_NAV: readonly NavItem[] = [
+  { href: "/student", label: "Overview" },
+  { href: "/student/assessments", label: "Assessments" },
+  { href: "/student/fees", label: "Fees" },
+];
 
 export default async function StudentLayout({ children }: LayoutProps<"/student">) {
   // For the name in the menu; each page still runs its own check.

@@ -4,7 +4,9 @@ import { apiHandler, created, errorResponse, parseBody } from "./api";
 import { NotFoundError } from "./errors";
 
 // The real getSession needs cookies and the database; here we choose who is signed in.
-const session = vi.hoisted(() => ({ current: null as null | { role: "STAFF" | "STUDENT" } }));
+const session = vi.hoisted(() => ({
+  current: null as null | { role: "REGISTRY" | "ACADEMIC" | "STUDENT" },
+}));
 vi.mock("@/features/auth/session", () => ({ getSession: async () => session.current }));
 
 const noParams = { params: Promise.resolve({}) };
@@ -13,7 +15,7 @@ const call = (handler: ReturnType<typeof apiHandler>, request = new Request("htt
 const body = (res: Response) => res.json();
 
 beforeEach(() => {
-  session.current = { role: "STAFF" };
+  session.current = { role: "REGISTRY" };
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
@@ -29,6 +31,18 @@ describe("apiHandler access", () => {
     session.current = { role: "STUDENT" };
     const res = await call(apiHandler("STAFF", async () => "secret"));
     expect(res.status).toBe(403);
+  });
+
+  it("STAFF lets in Registry and Academic; a staff role only lets in that role", async () => {
+    for (const role of ["REGISTRY", "ACADEMIC"] as const) {
+      session.current = { role };
+      expect((await call(apiHandler("STAFF", async () => "ok"))).status).toBe(200);
+    }
+    session.current = { role: "ACADEMIC" };
+    expect((await call(apiHandler("REGISTRY", async () => "fees"))).status).toBe(403);
+    session.current = { role: "REGISTRY" };
+    expect((await call(apiHandler("ACADEMIC", async () => "marks"))).status).toBe(403);
+    expect((await call(apiHandler("REGISTRY", async () => "fees"))).status).toBe(200);
   });
 
   it("wraps a plain result as { data } with 200", async () => {

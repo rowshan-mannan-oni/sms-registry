@@ -5,6 +5,7 @@
 //   - anything unexpected is logged and returns a plain 500, never internal details
 
 import type { z } from "zod";
+import { isStaff } from "@/features/auth/rules";
 import { getSession, type Session } from "@/features/auth/session";
 import {
   AppError,
@@ -12,12 +13,20 @@ import {
   ConflictError,
   ForbiddenError,
   NotFoundError,
+  PayloadTooLargeError,
   RuleError,
   UnauthorizedError,
   ValidationError,
 } from "./errors";
 
-type Access = "STAFF" | "STUDENT" | "SIGNED_IN";
+/** STAFF = Registry or Academic. */
+type Access = "REGISTRY" | "ACADEMIC" | "STAFF" | "STUDENT" | "SIGNED_IN";
+
+function allows(access: Access, session: Session): boolean {
+  if (access === "SIGNED_IN") return true;
+  if (access === "STAFF") return isStaff(session.role);
+  return session.role === access;
+}
 
 type Handler<P> = (
   request: Request,
@@ -29,7 +38,7 @@ export function apiHandler<P = Record<string, never>>(access: Access, handler: H
     try {
       const session = await getSession();
       if (!session) throw new UnauthorizedError();
-      if (access !== "SIGNED_IN" && session.role !== access) throw new ForbiddenError();
+      if (!allows(access, session)) throw new ForbiddenError();
 
       const result = await handler(request, { params: await context.params, session });
       return result instanceof Response ? result : Response.json({ data: result ?? null });
@@ -62,6 +71,42 @@ export async function parseBody<S extends z.ZodType>(
   return validate(schema, body);
 }
 
+// Room for the multipart boundaries and headers around the file itself.
+const MULTIPART_OVERHEAD_BYTES = 64 * 1024;
+
+/**
+ * Reads one file from a multipart form. The declared size is checked before the
+ * body is read, so an oversized upload is refused without being held in memory.
+ * Browsers always send Content-Length for a form upload.
+ */
+export async function parseUpload(
+  request: Request,
+  { field, maxBytes }: { field: string; maxBytes: number },
+): Promise<{ name: string; type: string; bytes: Uint8Array }> {
+  if (!request.headers.get("content-type")?.includes("multipart/form-data")) {
+    throw new BadRequestError("Send the file as multipart/form-data.");
+  }
+  const length = Number(request.headers.get("content-length"));
+  if (!Number.isFinite(length) || length <= 0) {
+    throw new BadRequestError("The upload has no Content-Length.");
+  }
+  if (length > maxBytes + MULTIPART_OVERHEAD_BYTES) {
+    throw new PayloadTooLargeError(
+      `The file is too large. The limit is ${maxBytes / 1024 / 1024} MB.`,
+    );
+  }
+
+  let form: FormData;
+  try {
+    form = await request.formData();
+  } catch {
+    throw new BadRequestError("The upload couldn't be read. Try again.");
+  }
+  const file = form.get(field);
+  if (!(file instanceof File)) throw new ValidationError({ [field]: ["Choose a file to upload."] });
+  return { name: file.name, type: file.type, bytes: new Uint8Array(await file.arrayBuffer()) };
+}
+
 /** Validates query parameters (?page=2&status=ENROLLED). */
 export function parseQuery<S extends z.ZodType>(request: Request, schema: S): z.infer<S> {
   return validate(schema, Object.fromEntries(new URL(request.url).searchParams));
@@ -91,6 +136,9 @@ const DUPLICATES: Record<string, { message: string; field?: string }> = {
   },
   Programme_code_key: { message: "A programme with this code already exists.", field: "code" },
   Module_code_key: { message: "A module with this code already exists.", field: "code" },
+  Submission_studentId_assessmentId_key: {
+    message: "Another upload for this assessment has just finished. Reload to see it.",
+  },
 };
 
 /** Turns any thrown error into the API's JSON error response. */

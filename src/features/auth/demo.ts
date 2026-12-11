@@ -4,7 +4,12 @@
 export const DEMO_PASSWORD = "registry-demo";
 
 export const DEMO_ACCOUNTS = [
-  { email: "registry@uni.example", name: "Sarah Mitchell", note: "Registry staff" },
+  { email: "registry@uni.example", name: "Sarah Mitchell", note: "Registry: students and fees" },
+  {
+    email: "academic@uni.example",
+    name: "Dr Helen Carter",
+    note: "Academic: assessments and marking",
+  },
   {
     email: "oliver.bennett@uni.example",
     name: "Oliver Bennett",
