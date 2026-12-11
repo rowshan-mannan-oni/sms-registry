@@ -2,7 +2,14 @@
 
 Student Management System: Registry module. Built with Next.js (App Router), PostgreSQL and Prisma.
 
-> Work in progress. Full documentation (features, design decisions, demo accounts) will be added here.
+It covers the four areas in the brief, the way a UK university Registry works:
+
+- **Students:** enrolment with an auto-generated student number, search and filters, status changes with a recorded reason and history.
+- **Fees:** charges and payments per student, a balance worked out live from the records, and overdue balances flagged on the dashboard.
+- **Assessments:** academics write and publish a brief with files; students hand in a PDF or Word file; late work is accepted and flagged.
+- **Results:** a marksheet per assessment, classification, publishing, and per-student withholding; overdue fees hide results automatically.
+
+There are three roles with real sign-in: **Registry** staff, **Academic** staff and **Students**.
 
 ## Quick start
 
@@ -54,6 +61,12 @@ Every account uses the password **`registry-demo`**.
 | Student | `amelia.clarke@uni.example`                                | Fully paid, results published               |
 | Student | any seeded student: `firstname.lastname@uni.example`       | The seed prints the full list               |
 
+### Troubleshooting
+
+- **Port 5432 is already in use:** another PostgreSQL (a local install or another container) is using the port. Stop it, or change the left-hand port in `docker-compose.yml` (e.g. `"5433:5432"`) and the port in `DATABASE_URL` to match.
+- **Authentication failed for user:** the user or password in `DATABASE_URL` doesn't match your database. With Option A, the values in `.env.example` are correct.
+- **Pages look unstyled or buttons do nothing:** open the app at `http://localhost:3000`, not your network IP; the dev server only serves its scripts to `localhost`.
+
 ## Environment variables
 
 | Variable       | Description                  | Example                                                |
@@ -72,6 +85,27 @@ Every account uses the password **`registry-demo`**.
 | `npm test`          | Run the unit tests (business rules)              |
 | `npm run db:studio` | Browse the database in Prisma Studio             |
 | `npm run account -- …` | Manage Registry accounts (see below)          |
+
+## Demo walkthrough
+
+The seed loads 3 programmes, 12 students, fees, assessments, submissions and marks. Each student shows a different case:
+
+| Student | What to look at |
+| ------- | --------------- |
+| Oliver Bennett | £13,500 overdue (68 days): top of the dashboard's overdue list. His marks are published but hidden from him by the fee hold; sign in as him to see "contact the Registry". |
+| Chloe Evans | Withdrawn, but still owes money: stays on the overdue list. |
+| Sophie Turner | Card payment reversed and voided, so her fee is overdue again. Marks on the 39/40 boundary (Fail/Pass), not released. Handed in late. |
+| Fatima Hussain | Enrolled late: owes the full fee, but it isn't due yet, so she is **not** overdue. |
+| James O'Connor | Overpaid: his account is in credit. |
+| Mohammed Ali | Scholarship (a negative adjustment) plus a payment of the rest. Merit on the 60 boundary. |
+| Thomas Wright | Deferred with a reason; tuition waived, nothing owed. |
+| Grace Liu | Fully paid, but results withheld pending mitigating circumstances. |
+| Priya Sharma | Paid in two instalments. A mark entered but not yet published. |
+| Amelia Clarke | Second year, two sessions paid, results published. |
+| Daniel Okafor | Completed last session, paid by a sponsor, final mark published. |
+| Ethan Patel | An ordinary enrolled student with no marks yet. |
+
+Suggested path: sign in as **Registry** and start from the dashboard, then Oliver's record (fees, results, the "Show results anyway" switch). Sign in as **Academic**, open *Database Design Report*, enter marks on the Marks tab and publish them. Finally sign in as a student to see what they see.
 
 ## Accounts
 
@@ -107,7 +141,63 @@ The staff dashboard lists what needs attention, for the signed-in role:
 
 Every item links to the record or assessment it's about. Balances are worked out on every load, so a payment shows up at once.
 
-## Future scope
+## Design decisions and assumptions
+
+**UK higher education conventions.** Where the brief is explicit, the brief wins; UK practice fills the gaps.
+
+- Sessions run September to August and are written `2026/27`. The year in a student number (`SMS-2026-0001`) is the intake year and never changes.
+- Tuition depends on the programme **and fee status** (Home or International), and is charged once per session.
+- Money is in GBP. Deadlines are entered and shown in **UK time** (GMT or BST), so a 12:00 deadline means 12:00 in London all year.
+- Classification follows the brief: Pass from 40, Merit from 60, Distinction from 70. (UK undergraduate degrees use First/2:1/2:2/Third; bands like these are typical of taught postgraduate programmes.)
+
+**Fees**
+
+- The balance is never stored: it's worked out from the charges and payments on every request, so it can't drift.
+- **Overdue** means the part of the balance whose due date has passed, not everything owed. A student who owes money that isn't due yet isn't overdue. Payments and credits are applied to the oldest charge first.
+- Money is stored as whole pence, so there are no rounding errors.
+- Nothing financial is deleted. A wrong payment is **voided** with a reason, and a payment reference can't be used twice among active payments.
+
+**Submissions**
+
+- Only enrolled students on the assessment's programme can hand in. Files are checked by content, not just the extension, and capped at 4 MB.
+- Before the deadline a student can replace their file. After it, a first submission is accepted and flagged late, but on-time work is never replaced by late work. Lateness is fixed when the work arrives, using the server's clock.
+
+**Results**
+
+- Marks are provisional until the academic publishes them. Changing a published mark hides it again until it's republished.
+- Overdue fees hide published results automatically, checked whenever the student looks, so paying the balance shows them at once. The Registry can show them anyway for one student, and can withhold results for other reasons. Students never see the reason.
+- Classifications are calculated from the score, never stored.
+
+**Integrity**
+
+- Every change that matters records who made it and when (status changes, payments, voids, marks, withholds, account changes).
+- Key rules are also database `CHECK` constraints, so they hold even outside the app.
+- Two people changing the same thing at once can't silently overwrite each other: the second gets a clear "this has changed, reload" (409).
+- Every API error has the same shape, `{ error: { code, message, fields? } }`, with the right status code.
+
+## Data model
+
+```mermaid
+erDiagram
+  Programme ||--o{ Module : has
+  Programme ||--o{ Student : enrols
+  Module ||--o{ Assessment : has
+  Student ||--o{ StatusChange : history
+  Student ||--o{ FeeCharge : owes
+  Student ||--o{ Payment : pays
+  Student ||--o{ Submission : hands_in
+  Student ||--o{ Mark : receives
+  Assessment ||--o{ AssessmentAttachment : brief_files
+  Assessment ||--o{ Submission : receives
+  Assessment ||--o{ Mark : marked_by
+  Student |o--o| User : signs_in_as
+  User ||--o{ Session : has
+  User ||--o{ AccountEvent : history
+```
+
+Staff users are also recorded as the author of status changes, charges, payments, voids, marks and account events. The full schema, with comments on each field, is in [`prisma/schema.prisma`](prisma/schema.prisma).
+
+## What I'd do next
 
 - **Email the sign-in instead of showing it.** Today Registry sees a temporary password once (after enrolling, creating an academic, or a reset) and hands it over. With an email service, an "Email sign-in link" button would send the student a one-time link (valid for a day, single use) to set their own password. The link is sent instead of the password itself, so no working password ever sits in an inbox. The same button would replace a forgotten password.
 - **Academics limited to their own modules.** Any academic can work on any module. Module tutors (academic ↔ module) would narrow assessments and marking to their own modules.
