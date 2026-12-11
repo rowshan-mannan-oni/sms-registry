@@ -21,7 +21,9 @@ export function RecordHeader({ number, name, fields, actions }: Props) {
       <div className="border-manila-edge bg-manila flex flex-col gap-3 rounded-xl rounded-tl-none border p-5 sm:grid sm:grid-cols-[1fr_auto] sm:items-start">
         <h1 className="text-2xl font-bold break-words sm:text-[30px]">{name}</h1>
         {actions && (
-          <div className="order-last flex gap-2 max-sm:*:flex-1 sm:order-none">{actions}</div>
+          <div className="order-last flex flex-wrap gap-2 max-sm:*:flex-1 sm:order-none sm:justify-end">
+            {actions}
+          </div>
         )}
         <dl className="flex flex-col gap-2 sm:col-span-2 sm:flex-row sm:flex-wrap sm:gap-x-8">
           {fields.map((field) => (
