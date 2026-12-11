@@ -6,7 +6,7 @@ It covers the four areas in the brief, the way a UK university Registry works:
 
 - **Students:** enrolment with an auto-generated student number, search and filters, status changes with a recorded reason and history.
 - **Fees:** charges and payments per student, a balance worked out live from the records, and overdue balances flagged on the dashboard.
-- **Assessments:** academics write and publish a brief with files; students hand in a PDF or Word file; late work is accepted and flagged.
+- **Assessments:** academics write and publish a brief with files; students hand in a PDF or Word file; late work is accepted and flagged. Deadlines can be moved later, and a student can be given an extension.
 - **Results:** a marksheet per assessment, classification, publishing, and per-student withholding; overdue fees hide results automatically.
 
 There are three roles with real sign-in: **Registry** staff, **Academic** staff and **Students**.
@@ -96,7 +96,7 @@ The seed loads 3 programmes, 12 students, fees, assessments, submissions and mar
 | Chloe Evans | Withdrawn, but still owes money: stays on the overdue list. |
 | Sophie Turner | Card payment reversed and voided, so her fee is overdue again. Marks on the 39/40 boundary (Fail/Pass), not released. Handed in late. |
 | Fatima Hussain | Enrolled late: owes the full fee, but it isn't due yet, so she is **not** overdue. |
-| James O'Connor | Overpaid: his account is in credit. |
+| James O'Connor | Overpaid: his account is in credit. Missed the Software Project deadline, but has an extension: he can still hand in on time. |
 | Mohammed Ali | Scholarship (a negative adjustment) plus a payment of the rest. Merit on the 60 boundary. |
 | Thomas Wright | Deferred with a reason; tuition waived, nothing owed. |
 | Grace Liu | Fully paid, but results withheld pending mitigating circumstances. |
@@ -163,6 +163,13 @@ Every item links to the record or assessment it's about. Balances are worked out
 - Only enrolled students on the assessment's programme can hand in. Files are checked by content, not just the extension, and capped at 4 MB.
 - Before the deadline a student can replace their file. After it, a first submission is accepted and flagged late, but on-time work is never replaced by late work. Lateness is fixed when the work arrives, using the server's clock.
 
+**Deadlines and extensions**
+
+- The academic can **move a published assessment's deadline**, but only **later**, and only to a time in the future (also after it has passed, to let everyone hand in). Students see "Deadline moved later". Nobody is caught out by an earlier deadline.
+- The academic can give **one student an extension** on their own modules, with an optional reason that only staff see. Work handed in before the student's own deadline isn't late, and they can replace it until then. Granting again can only move it later.
+- A student's deadline is the later of the assessment's and their extension, so moving the assessment's deadline never shortens an extension.
+- **History is never rewritten:** a submission's late flag is fixed when it arrives. Moving a deadline or granting an extension afterwards doesn't change it; a new version handed in before the new deadline is on time.
+
 **Results**
 
 - Marks are provisional until the academic publishes them. Changing a published mark hides it again until it's republished.
@@ -191,12 +198,14 @@ erDiagram
   Assessment ||--o{ AssessmentAttachment : brief_files
   Assessment ||--o{ Submission : receives
   Assessment ||--o{ Mark : marked_by
+  Assessment ||--o{ Extension : extends
+  Student ||--o{ Extension : granted
   Student |o--o| User : signs_in_as
   User ||--o{ Session : has
   User ||--o{ AccountEvent : history
 ```
 
-Staff users are also recorded as the author of status changes, charges, payments, voids, marks and account events. The full schema, with comments on each field, is in [`prisma/schema.prisma`](prisma/schema.prisma).
+Staff users are also recorded as the author of status changes, charges, payments, voids, marks, extensions, deadline moves and account events. The full schema, with comments on each field, is in [`prisma/schema.prisma`](prisma/schema.prisma).
 
 ## What I'd do next
 
@@ -204,7 +213,6 @@ Staff users are also recorded as the author of status changes, charges, payments
 - **Refund a credit.** An overpaid account shows as "in credit", but paying the money back isn't recorded yet. A refund entry (amount, date, reference) would reduce the credit, with the same void rule as payments.
 - **Instalment plans.** Tuition is one charge with one due date. Splitting it into instalments (e.g. Oct / Jan / Apr, or Student Loan Company portions) would make "overdue" apply to each instalment.
 - **Upload straight to storage.** Files go through the app's server, so they're capped at 4 MB (Vercel refuses request bodies over 4.5 MB). Uploading from the browser directly to file storage would lift the cap.
-- **Change a deadline, and grant extensions.** Deadlines are set when an assessment is created. Editing them, and per-student extensions that aren't flagged late, are the next steps. A submission's late flag is fixed when it's made, so moving a deadline never rewrites history.
 - **Release results by assessment.** Academics publish per assessment and Registry withholds per student (all of that student's marks at once). Withholding a single mark, and exam-board sign-off before publishing, are next.
 - **Mark history.** A mark records who entered it and who released or withheld it. An audit trail of every change, and second marking/moderation, are the next steps.
 - **Module and degree classification.** Each mark is classified on its own, as the brief asks. Weighted module marks and a final degree classification need credit weightings.
