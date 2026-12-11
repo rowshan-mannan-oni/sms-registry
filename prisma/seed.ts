@@ -501,12 +501,12 @@ async function main() {
       // Children before parents: foreign keys use ON DELETE RESTRICT.
       await tx.session.deleteMany();
       await tx.accountEvent.deleteMany();
-      // These point at both students and staff users.
+      // These point at both students and staff users (marks: who entered and released them).
       await tx.statusChange.deleteMany();
       await tx.payment.deleteMany();
       await tx.feeCharge.deleteMany();
-      await tx.user.deleteMany();
       await tx.mark.deleteMany();
+      await tx.user.deleteMany();
       await tx.submission.deleteMany();
       await tx.assessmentAttachment.deleteMany();
       await tx.assessment.deleteMany();
@@ -667,6 +667,9 @@ async function main() {
                 status: m.status,
                 withheldReason: m.withheld,
                 publishedAt: m.status === "PUBLISHED" ? day(-5) : null,
+                // The academic marked it; the Registry officer released or withheld it.
+                enteredById: staffIds[1],
+                decidedById: m.status === "DRAFT" ? null : changedById,
               })),
             },
           },

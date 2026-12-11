@@ -144,6 +144,9 @@ const DUPLICATES: Record<string, { message: string; field?: string }> = {
   },
   Programme_code_key: { message: "A programme with this code already exists.", field: "code" },
   Module_code_key: { message: "A module with this code already exists.", field: "code" },
+  Mark_studentId_assessmentId_key: {
+    message: "Someone else has just entered a mark for this student. Reload the marksheet.",
+  },
   Submission_studentId_assessmentId_key: {
     message: "Another upload for this assessment has just finished. Reload to see it.",
   },

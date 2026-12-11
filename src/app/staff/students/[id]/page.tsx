@@ -5,6 +5,13 @@ import { RecordHeader } from "@/components/shared/record-header";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { ResetPasswordDialog } from "@/features/accounts/components/account-dialogs";
 import { requireStaff } from "@/features/auth/guards";
+import {
+  PublishResultsDialog,
+  WithholdResultsDialog,
+} from "@/features/results/components/release-dialogs";
+import { StudentMarks } from "@/features/results/components/student-marks";
+import { getStudentMarks } from "@/features/results/queries";
+import { RELEASE_FROM } from "@/features/results/rules";
 import { AddChargeDialog } from "@/features/fees/components/add-charge-dialog";
 import { FeeAccount } from "@/features/fees/components/fee-account";
 import { RecordPaymentDialog } from "@/features/fees/components/record-payment-dialog";
@@ -16,7 +23,7 @@ import { ENROLMENT_STATUS, FEE_STATUS_LABEL } from "@/features/students/display"
 import { getStudentRecord } from "@/features/students/queries";
 import { ageOn, allowedNextStatuses } from "@/features/students/rules";
 import { todayInLondon } from "@/lib/dates";
-import { formatDate } from "@/lib/format";
+import { formatDate, formatMoney } from "@/lib/format";
 
 type Props = PageProps<"/staff/students/[id]">;
 
@@ -31,9 +38,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function StudentRecordPage({ params }: Props) {
   await requireStaff("REGISTRY");
   const { id } = await params;
-  const [student, account] = await Promise.all([
+  // Taken before reading the marks: a release refuses any mark changed after it (409).
+  const seenAt = new Date().toISOString();
+  const [student, account, marks] = await Promise.all([
     getStudentRecord(id),
     getStudentAccount(id, { includeVoided: true }),
+    getStudentMarks(id),
   ]);
   if (!student) notFound();
 
@@ -122,6 +132,35 @@ export default async function StudentRecordPage({ params }: Props) {
           </div>
         </div>
         <FeeAccount account={account} staff />
+      </section>
+
+      <section aria-labelledby="results-heading" className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 id="results-heading" className="text-lg font-semibold">
+            Results
+          </h2>
+          <div className="flex flex-wrap gap-2">
+            {(["PUBLISHED", "WITHHELD"] as const).map((decision) => {
+              const count = marks.filter((m) => RELEASE_FROM[decision].includes(m.status)).length;
+              if (count === 0) return null;
+              const Dialog =
+                decision === "PUBLISHED" ? PublishResultsDialog : WithholdResultsDialog;
+              return (
+                <Dialog
+                  key={decision}
+                  studentId={student.id}
+                  name={student.fullName}
+                  count={count}
+                  overdue={
+                    account.summary.isOverdue ? formatMoney(account.summary.overduePence) : null
+                  }
+                  seenAt={seenAt}
+                />
+              );
+            })}
+          </div>
+        </div>
+        <StudentMarks marks={marks} />
       </section>
 
       <section aria-labelledby="history-heading" className="flex flex-col gap-3">

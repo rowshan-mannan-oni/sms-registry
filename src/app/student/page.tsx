@@ -5,6 +5,7 @@ import { RecordHeader } from "@/components/shared/record-header";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { dueWording } from "@/features/assessments/display";
 import { listStudentAssessments } from "@/features/assessments/queries";
+import { getMyResults } from "@/features/results/queries";
 import { requireStudent } from "@/features/auth/guards";
 import { accountStatus } from "@/features/fees/display";
 import { getStudentAccount } from "@/features/fees/queries";
@@ -17,10 +18,11 @@ export const metadata: Metadata = { title: "My record" };
 export default async function StudentOverviewPage() {
   // The id comes from the session, never from the URL (IDOR protection).
   const { studentId } = await requireStudent();
-  const [student, account, { assessments }] = await Promise.all([
+  const [student, account, { assessments }, results] = await Promise.all([
     getStudentHeader(studentId),
     getStudentAccount(studentId, { includeVoided: false }),
     listStudentAssessments(studentId),
+    getMyResults(studentId),
   ]);
   if (!student) notFound();
 
@@ -56,6 +58,15 @@ export default async function StudentOverviewPage() {
           {student.status !== "ENROLLED" || !next
             ? "Nothing to hand in."
             : `${toDo.length} to hand in. Next: ${next.title}, ${dueWording(next.deadline, now).toLowerCase()}.`}
+        </Summary>
+        <Summary label="Results" href="/student/results" link="View results">
+          {results.withheld > 0 ? (
+            <StatusBadge tone="alert">Withheld</StatusBadge>
+          ) : results.published.length === 0 ? (
+            "None published yet."
+          ) : (
+            `${results.published.length} published.`
+          )}
         </Summary>
       </dl>
     </div>

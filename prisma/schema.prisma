@@ -108,6 +108,8 @@ model User {
   feeCharges     FeeCharge[]    @relation("ChargeCreatedBy")
   payments       Payment[]      @relation("PaymentRecordedBy")
   voids          Payment[]      @relation("PaymentVoidedBy")
+  marksEntered   Mark[]         @relation("MarkEnteredBy")
+  marksDecided   Mark[]         @relation("MarkDecidedBy")
 }
 
 enum AccountAction {
@@ -349,10 +351,18 @@ model Mark {
   withheldNote   String?
   publishedAt    DateTime?       @db.Timestamptz(3)
   createdAt      DateTime        @default(now()) @db.Timestamptz(3)
+  /// A score change always returns the mark to DRAFT, so for a published or withheld
+  /// mark this is when the Registry decided.
   updatedAt      DateTime        @updatedAt @db.Timestamptz(3)
+  /// The academic who last set the score.
+  enteredById    String?
+  /// The Registry officer who published or withheld it. Null while it's a draft.
+  decidedById    String?
 
   student    Student    @relation(fields: [studentId], references: [id])
   assessment Assessment @relation(fields: [assessmentId], references: [id])
+  enteredBy  User?      @relation("MarkEnteredBy", fields: [enteredById], references: [id], onDelete: Restrict)
+  decidedBy  User?      @relation("MarkDecidedBy", fields: [decidedById], references: [id], onDelete: Restrict)
 
   @@unique([studentId, assessmentId])
   @@index([assessmentId])

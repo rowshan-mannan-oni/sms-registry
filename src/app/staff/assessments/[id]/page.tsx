@@ -5,6 +5,8 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { RecordHeader } from "@/components/shared/record-header";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { requireStaff } from "@/features/auth/guards";
+import { Marksheet } from "@/features/results/components/marksheet";
+import { getMarksheet } from "@/features/results/queries";
 import { buttonVariants } from "@/components/ui/button";
 import { AssessmentStatusDialog } from "@/features/assessments/components/assessment-status-dialog";
 import { AttachmentList } from "@/features/assessments/components/attachment-list";
@@ -29,8 +31,17 @@ export default async function AssessmentPage({ params, searchParams }: Props) {
   const assessment = await getAssessmentDetail((await params).id);
   if (!assessment) notFound();
   // Tabs are links, so each is a real URL and works without JavaScript.
-  const tab = (await searchParams).tab === "work" ? "work" : "brief";
+  const requested = (await searchParams).tab;
+  const tab = requested === "work" || requested === "marks" ? requested : "brief";
   const academic = role === "ACADEMIC";
+  const marksheet =
+    tab === "marks" && assessment.status !== "DRAFT"
+      ? (await getMarksheet(assessment.id))?.map((row) => ({
+          ...row,
+          statusNote:
+            row.status === "ENROLLED" ? null : ENROLMENT_STATUS[row.status].label.toLowerCase(),
+        }))
+      : null;
 
   const { submissions, missing } = assessment;
   const late = submissions.filter((s) => s.isLate).length;
@@ -170,6 +181,9 @@ export default async function AssessmentPage({ params, searchParams }: Props) {
             ({submissions.length} of {submissions.length + missing.length})
           </span>
         </TabLink>
+        <TabLink href={`/staff/assessments/${assessment.id}?tab=marks`} current={tab === "marks"}>
+          Marks
+        </TabLink>
       </nav>
 
       {tab === "brief" ? (
@@ -215,8 +229,12 @@ export default async function AssessmentPage({ params, searchParams }: Props) {
             )}
           </section>
         </div>
-      ) : (
+      ) : tab === "work" ? (
         studentWork
+      ) : assessment.status === "DRAFT" ? (
+        <p className="text-muted-ink">Publish the assessment before entering marks.</p>
+      ) : (
+        <Marksheet assessmentId={assessment.id} editable={academic} rows={marksheet ?? []} />
       )}
     </div>
   );
