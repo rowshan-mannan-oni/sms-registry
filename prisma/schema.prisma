@@ -59,6 +59,8 @@ enum PaymentMethod {
 
 /// Late submissions are still accepted while OPEN; staff close an assessment manually.
 enum AssessmentStatus {
+  /// Being written; students can't see it.
+  DRAFT
   OPEN
   CLOSED
 }
@@ -278,22 +280,44 @@ model Payment {
 // ─── Assessments, submissions & marks ───────────────────────────────────────
 
 model Assessment {
-  id        String           @id @default(cuid())
-  title     String
-  moduleId  String
-  deadline  DateTime         @db.Timestamptz(3)
-  status    AssessmentStatus @default(OPEN)
-  createdAt DateTime         @default(now()) @db.Timestamptz(3)
+  id             String           @id @default(cuid())
+  title          String
+  moduleId       String
+  deadline       DateTime         @db.Timestamptz(3)
+  status         AssessmentStatus @default(DRAFT)
+  createdAt      DateTime         @default(now()) @db.Timestamptz(3)
+  /// The brief, as plain text (paragraphs and lists); never HTML.
+  instructions   String           @default("")
+  /// Set once, when students first see it. Null exactly while it's a draft (CHECK).
+  publishedAt    DateTime?        @db.Timestamptz(3)
+  /// The last change to the instructions or files after publishing, shown to students as "Updated".
+  briefUpdatedAt DateTime?        @db.Timestamptz(3)
 
-  module      Module       @relation(fields: [moduleId], references: [id])
+  module      Module                 @relation(fields: [moduleId], references: [id])
   submissions Submission[]
   marks       Mark[]
+  attachments AssessmentAttachment[]
 
   @@index([moduleId])
   @@index([deadline])
 }
 
 /// One per student per assessment. A resubmission replaces the file and increments attemptCount.
+/// A file the academic gives students with the brief (the brief itself, a marking grid, reading).
+model AssessmentAttachment {
+  id           String   @id @default(cuid())
+  assessmentId String
+  fileName     String
+  storageKey   String   @unique
+  mimeType     String
+  sizeBytes    Int
+  uploadedAt   DateTime @default(now()) @db.Timestamptz(3)
+
+  assessment Assessment @relation(fields: [assessmentId], references: [id], onDelete: Restrict)
+
+  @@index([assessmentId])
+}
+
 model Submission {
   id           String   @id @default(cuid())
   studentId    String

@@ -109,12 +109,62 @@ const assessments = {
     status: "CLOSED",
   },
   bmCaseStudy: { module: "BM4001", title: "Case Study Analysis", deadline: -20, status: "CLOSED" },
+  // Still being written: students on BSc CS can't see it.
+  csQuery: {
+    module: "CS4002",
+    title: "Coursework 3: Query Optimisation",
+    deadline: 35,
+    status: "DRAFT",
+  },
 } satisfies Record<
   string,
   { module: ModuleCode; title: string; deadline: number; status: AssessmentStatus }
 >;
 
 type AssessmentKey = keyof typeof assessments;
+
+/** Briefs for the assessments students are working on now; the rest stay short. */
+const briefs: Partial<Record<AssessmentKey, { text: string; files?: string[]; updated?: number }>> =
+  {
+    csReport: {
+      text: `Design a relational database for a small lending library and justify your design in a written report.
+
+Your report should include:
+- an entity-relationship diagram with every entity, attribute and relationship
+- the tables in third normal form, with primary and foreign keys
+- three SQL queries the library would run every day, with their results
+- a short reflection (about 300 words) on what you would change for 10,000 members
+
+Length: 2,000 words, excluding the diagram, SQL and references. Use Harvard referencing.
+
+Submit one PDF or Word file. The marking criteria are in the file below.
+
+Further reading: https://www.postgresql.org/docs/current/ddl.html`,
+      files: ["Database Design Report - brief.pdf", "Marking criteria.pdf"],
+      updated: -2,
+    },
+    dsEssay: {
+      text: `Choose one of the three case studies in the attached pack and write an essay on the ethical questions it raises for data scientists.
+
+1. Describe the case and who is affected.
+2. Analyse it using at least two ethical frameworks from the module.
+3. Recommend what the organisation should have done, and why.
+
+Length: 2,500 words. Remember to anonymise any personal data you quote.`,
+      files: ["Case study pack.pdf"],
+    },
+    csProject: {
+      text: `Build a small web application in a team of three and submit the individual report.
+
+The report should cover your contribution, the testing you did and what you learned. Late work is accepted until the module leader closes the assessment, and is marked late.`,
+    },
+    csQuery: {
+      text: `Draft: take the queries from Coursework 2 and make them faster.
+
+- measure each query with EXPLAIN ANALYZE
+- add indexes and explain the trade-offs`,
+    },
+  };
 
 // ─── Students: each one demonstrates a specific Registry situation ──────────
 
@@ -445,6 +495,7 @@ function emailFor(fullName: string): string {
 async function main() {
   // shortcut: clears the local uploads folder only; a deployed seed would clear its blob store.
   await rm("uploads/submissions", { recursive: true, force: true });
+  await rm("uploads/briefs", { recursive: true, force: true });
   await db.$transaction(
     async (tx) => {
       // Children before parents: foreign keys use ON DELETE RESTRICT.
@@ -457,6 +508,7 @@ async function main() {
       await tx.user.deleteMany();
       await tx.mark.deleteMany();
       await tx.submission.deleteMany();
+      await tx.assessmentAttachment.deleteMany();
       await tx.assessment.deleteMany();
       await tx.student.deleteMany();
       await tx.studentNumberCounter.deleteMany();
@@ -499,15 +551,35 @@ async function main() {
         AssessmentKey,
         (typeof assessments)[AssessmentKey],
       ][]) {
+        const brief = briefs[key];
+        const published = a.status !== "DRAFT";
         const created = await tx.assessment.create({
           data: {
             title: a.title,
             moduleId: moduleIds.get(a.module)!,
             deadline: deadline(a.deadline),
             status: a.status,
+            instructions: brief?.text ?? "",
+            // Published four weeks before the deadline; drafts never.
+            publishedAt: published ? officeHours(a.deadline - 28) : null,
+            briefUpdatedAt: brief?.updated ? officeHours(brief.updated) : null,
           },
         });
         assessmentIds.set(key, created.id);
+        for (const fileName of brief?.files ?? []) {
+          const bytes = placeholderPdf(a.title, fileName);
+          const storageKey = `briefs/${created.id}/${randomUUID()}.pdf`;
+          await saveFile(storageKey, bytes);
+          await tx.assessmentAttachment.create({
+            data: {
+              assessmentId: created.id,
+              fileName,
+              storageKey,
+              mimeType: SUBMISSION_FILE_TYPES.pdf,
+              sizeBytes: bytes.length,
+            },
+          });
+        }
       }
 
       // Oldest intake first, so student numbers follow enrolment order.

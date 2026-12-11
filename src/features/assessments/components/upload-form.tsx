@@ -6,10 +6,19 @@ import { Button } from "@/components/ui/button";
 import { apiRequest } from "@/lib/api-client";
 import { MAX_UPLOAD_BYTES } from "@/lib/config";
 
-type Props = { assessmentId: string; hint: string; isResubmission: boolean };
+type Props = {
+  /** Where the file is posted, as field "file". */
+  url: string;
+  label: string;
+  submitLabel: string;
+  hint: string;
+};
 
-/** One file, PDF or .docx. The server checks everything again; these checks only save a wait. */
-export function UploadForm({ assessmentId, hint, isResubmission }: Props) {
+/**
+ * One file, PDF or .docx: a student's work, or a file for a brief. The server checks
+ * everything again; these checks only save a wait.
+ */
+export function UploadForm({ url, label, submitLabel, hint }: Props) {
   const router = useRouter();
   const id = useId();
   const [error, setError] = useState<string | null>(null);
@@ -26,11 +35,7 @@ export function UploadForm({ assessmentId, hint, isResubmission }: Props) {
 
     setPending(true);
     setError(null);
-    const result = await apiRequest(
-      "POST",
-      `/api/assessments/${assessmentId}/submission`,
-      new FormData(form),
-    );
+    const result = await apiRequest("POST", url, new FormData(form));
     setPending(false);
     if (!result.ok) return setError(result.error.fields?.file?.join(" ") ?? result.error.message);
     form.reset();
@@ -40,7 +45,7 @@ export function UploadForm({ assessmentId, hint, isResubmission }: Props) {
   return (
     <form onSubmit={submit} className="flex flex-col gap-2">
       <label htmlFor={id} className="font-semibold">
-        {isResubmission ? "Replace your file" : "Your file"}
+        {label}
       </label>
       <div className="flex flex-wrap items-center gap-2">
         <input
@@ -53,7 +58,7 @@ export function UploadForm({ assessmentId, hint, isResubmission }: Props) {
           className="file:border-input file:bg-background file:hover:bg-hover max-w-full min-w-0 text-[14px] file:mr-3 file:h-9 file:rounded-lg file:border file:px-3 file:font-semibold max-sm:file:h-11"
         />
         <Button type="submit" disabled={pending}>
-          {pending ? "Uploading…" : isResubmission ? "Upload new version" : "Submit"}
+          {pending ? "Uploading…" : submitLabel}
         </Button>
       </div>
       <p id={`${id}-hint`} className="text-muted-ink text-[14px]">

@@ -4,31 +4,52 @@
 import { z } from "zod";
 import { AssessmentStatus } from "@/generated/prisma/enums";
 import { fromLondonDateTime } from "@/lib/dates";
+import { MAX_INSTRUCTIONS_LENGTH } from "./brief";
 
-const STATUSES = Object.values(AssessmentStatus) as [AssessmentStatus, ...AssessmentStatus[]];
+/** Close and reopen. A draft is published through its own route, and nothing goes back to draft. */
+const PUBLISHED = [AssessmentStatus.OPEN, AssessmentStatus.CLOSED] as const;
 
-export const assessmentSchema = z.object({
-  title: z
-    .string()
-    .trim()
-    .min(1, { error: "Enter a title, e.g. “Coursework 1: Essay”." })
-    .max(200, { error: "Keep the title under 200 characters." }),
-  moduleId: z.string().min(1, { error: "Choose a module." }),
-  /** UK wall-clock time from a datetime-local input, e.g. "2027-01-15T12:00". */
-  deadline: z
-    .string()
-    .min(1, { error: "Enter the deadline.", abort: true })
-    .refine((value) => fromLondonDateTime(value) !== null, {
-      error: "Enter a real date and time (UK time).",
-    }),
-});
+const title = z
+  .string()
+  .trim()
+  .min(1, { error: "Enter a title, e.g. “Coursework 1: Essay”." })
+  .max(200, { error: "Keep the title under 200 characters." });
+const moduleId = z.string().min(1, { error: "Choose a module." });
+/** UK wall-clock time from a datetime-local input, e.g. "2027-01-15T12:00". */
+const deadline = z
+  .string()
+  .min(1, { error: "Enter the deadline.", abort: true })
+  .refine((value) => fromLondonDateTime(value) !== null, {
+    error: "Enter a real date and time (UK time).",
+  });
+
+export const assessmentSchema = z.object({ title, moduleId, deadline });
 
 export type AssessmentInput = z.infer<typeof assessmentSchema>;
 
+/**
+ * Editing the brief. Module and deadline can only change while it's a draft, so the
+ * form doesn't send them once it's published (the service refuses them then).
+ */
+export const briefSchema = z.object({
+  title,
+  instructions: z
+    .string()
+    // Trailing spaces and blank lines at the end mean nothing; leading indentation might.
+    .overwrite((value) => value.trimEnd())
+    .max(MAX_INSTRUCTIONS_LENGTH, {
+      error: `Keep the instructions under ${MAX_INSTRUCTIONS_LENGTH.toLocaleString("en-GB")} characters, or attach them as a file.`,
+    }),
+  moduleId: moduleId.optional(),
+  deadline: deadline.optional(),
+});
+
+export type BriefInput = z.infer<typeof briefSchema>;
+
 export const assessmentStatusSchema = z.object({
-  to: z.enum(STATUSES),
+  to: z.enum(PUBLISHED),
   /** The status the member of staff saw; if it changed meanwhile, the change is refused. */
-  expectedFrom: z.enum(STATUSES),
+  expectedFrom: z.enum(PUBLISHED),
 });
 
 export type AssessmentStatusInput = z.infer<typeof assessmentStatusSchema>;

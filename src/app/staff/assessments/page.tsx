@@ -25,7 +25,7 @@ export default async function AssessmentsPage() {
       {assessments.length === 0 ? (
         <EmptyState title="No assessments yet">
           {role === "ACADEMIC"
-            ? "Create one to start collecting work."
+            ? "Create one, write the brief, then publish it to students."
             : "Academic staff create them."}
         </EmptyState>
       ) : (
@@ -55,7 +55,9 @@ export default async function AssessmentsPage() {
                   </p>
                 </div>
                 <p className="text-[14px] tabular-nums">
-                  {a.onTime} on time · {a.late} late
+                  {a.status === "DRAFT"
+                    ? "Not published yet"
+                    : `${a.onTime} on time · ${a.late} late`}
                 </p>
                 <StatusBadge tone={status.tone}>{status.label}</StatusBadge>
               </li>

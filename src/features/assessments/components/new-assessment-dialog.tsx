@@ -13,10 +13,11 @@ export function NewAssessmentDialog({ modules }: { modules: Module[] }) {
     <FormDialog
       trigger={<Button>New assessment</Button>}
       title="New assessment"
-      description="Students on the module’s programme can submit until you close it. Work after the deadline is accepted and marked late."
-      submitLabel="Create assessment"
+      description="It starts as a draft: write the brief and add files, then publish it to the module’s students."
+      submitLabel="Create draft"
       method="POST"
       url="/api/assessments"
+      redirectTo={(data: { id: string }) => `/staff/assessments/${data.id}/edit`}
     >
       {(errorsFor) => (
         <>

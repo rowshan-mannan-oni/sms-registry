@@ -5,6 +5,7 @@ import type { AssessmentStatus } from "@/generated/prisma/enums";
 import { daysBetween, todayInLondon } from "@/lib/dates";
 
 export const ASSESSMENT_STATUS: Record<AssessmentStatus, { label: string; tone: BadgeTone }> = {
+  DRAFT: { label: "Draft", tone: "neutral" },
   OPEN: { label: "Open", tone: "positive" },
   CLOSED: { label: "Closed", tone: "neutral" },
 };
@@ -42,4 +43,37 @@ export function studentAssessmentBadge(a: StudentView, enrolled: boolean, now: D
   if (a.status === "CLOSED") return { label: "Not submitted", tone: "alert" as const };
   if (a.deadline < now) return { label: "Overdue", tone: "alert" as const };
   return { label: "To do", tone: "strong" as const };
+}
+
+export type StudentGroup = "pastDeadline" | "dueThisWeek" | "later" | "handedIn";
+
+export const STUDENT_GROUP_TITLE: Record<StudentGroup, string> = {
+  pastDeadline: "Past deadline",
+  dueThisWeek: "Due this week",
+  later: "Later",
+  handedIn: "Handed in",
+};
+
+/**
+ * Sorts a student's assessments into what needs doing first: missed work, then the
+ * next seven UK calendar days, then later, then what's handed in (most recent first).
+ * Closed without a submission counts as past deadline: it can't be handed in any more.
+ */
+export function groupStudentAssessments<
+  T extends { deadline: Date; status: AssessmentStatus; submission: unknown },
+>(assessments: T[], now: Date = new Date()): { group: StudentGroup; items: T[] }[] {
+  const today = todayInLondon(now);
+  const groupOf = (a: T): StudentGroup => {
+    if (a.submission) return "handedIn";
+    if (a.deadline <= now || a.status === "CLOSED") return "pastDeadline";
+    return daysBetween(today, todayInLondon(a.deadline)) <= 7 ? "dueThisWeek" : "later";
+  };
+  const byDeadline = (a: T, b: T) => a.deadline.getTime() - b.deadline.getTime();
+
+  return (Object.keys(STUDENT_GROUP_TITLE) as StudentGroup[])
+    .map((group) => {
+      const items = assessments.filter((a) => groupOf(a) === group).toSorted(byDeadline);
+      return { group, items: group === "handedIn" ? items.toReversed() : items };
+    })
+    .filter(({ items }) => items.length > 0);
 }

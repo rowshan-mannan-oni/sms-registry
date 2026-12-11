@@ -5,11 +5,16 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { RecordHeader } from "@/components/shared/record-header";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { requireStaff } from "@/features/auth/guards";
+import { buttonVariants } from "@/components/ui/button";
 import { AssessmentStatusDialog } from "@/features/assessments/components/assessment-status-dialog";
+import { AttachmentList } from "@/features/assessments/components/attachment-list";
+import { BriefText } from "@/features/assessments/components/brief-text";
+import { PublishDialog } from "@/features/assessments/components/publish-dialog";
 import { ASSESSMENT_STATUS, dueWording, SUBMITTED } from "@/features/assessments/display";
 import { getAssessmentDetail } from "@/features/assessments/queries";
 import { ENROLMENT_STATUS } from "@/features/students/display";
-import { formatDateTime, formatFileSize } from "@/lib/format";
+import { formatDate, formatDateTime, formatFileSize } from "@/lib/format";
+import { cn } from "@/lib/utils";
 
 type Props = PageProps<"/staff/assessments/[id]">;
 
@@ -19,10 +24,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title: assessment?.title ?? "Assessment not found" };
 }
 
-export default async function AssessmentPage({ params }: Props) {
+export default async function AssessmentPage({ params, searchParams }: Props) {
   const { role } = await requireStaff();
   const assessment = await getAssessmentDetail((await params).id);
   if (!assessment) notFound();
+  // Tabs are links, so each is a real URL and works without JavaScript.
+  const tab = (await searchParams).tab === "work" ? "work" : "brief";
+  const academic = role === "ACADEMIC";
 
   const { submissions, missing } = assessment;
   const late = submissions.filter((s) => s.isLate).length;
@@ -31,34 +39,8 @@ export default async function AssessmentPage({ params }: Props) {
   // Student records are the Registry's; academics see names only.
   const canOpen = role === "REGISTRY";
 
-  return (
-    <div className="flex flex-col gap-8">
-      <Link
-        href="/staff/assessments"
-        className="text-ledger w-fit font-semibold underline-offset-4 hover:underline"
-      >
-        All assessments
-      </Link>
-
-      <RecordHeader
-        number={assessment.module.code}
-        name={assessment.title}
-        fields={[
-          { label: "Module", value: assessment.module.title },
-          { label: "Programme", value: assessment.module.programme.code },
-          {
-            label: "Deadline (UK time)",
-            value: `${formatDateTime(assessment.deadline)}${assessment.status === "OPEN" ? `, ${dueWording(assessment.deadline).toLowerCase()}` : ""}`,
-          },
-          { label: "Status", value: <StatusBadge tone={status.tone}>{status.label}</StatusBadge> },
-        ]}
-        actions={
-          role === "ACADEMIC" && (
-            <AssessmentStatusDialog id={assessment.id} status={assessment.status} />
-          )
-        }
-      />
-
+  const studentWork = (
+    <>
       <p className="tabular-nums">
         <strong>{submissions.length - late}</strong> on time · <strong>{late}</strong> late ·{" "}
         <strong>{missing.length}</strong> {deadlinePassed ? "missing" : "not submitted yet"}
@@ -127,7 +109,139 @@ export default async function AssessmentPage({ params }: Props) {
           Deferred and withdrawn students aren’t expected to submit.
         </p>
       </section>
+    </>
+  );
+
+  return (
+    <div className="flex flex-col gap-8">
+      <Link
+        href="/staff/assessments"
+        className="text-ledger w-fit font-semibold underline-offset-4 hover:underline"
+      >
+        All assessments
+      </Link>
+
+      <RecordHeader
+        number={assessment.module.code}
+        name={assessment.title}
+        fields={[
+          { label: "Module", value: assessment.module.title },
+          { label: "Programme", value: assessment.module.programme.code },
+          {
+            label: "Deadline (UK time)",
+            value: `${formatDateTime(assessment.deadline)}${assessment.status === "OPEN" ? `, ${dueWording(assessment.deadline).toLowerCase()}` : ""}`,
+          },
+          { label: "Status", value: <StatusBadge tone={status.tone}>{status.label}</StatusBadge> },
+        ]}
+        actions={
+          academic && (
+            <>
+              <Link
+                href={`/staff/assessments/${assessment.id}/edit`}
+                className={buttonVariants({ variant: "outline", className: "bg-background" })}
+              >
+                Edit brief
+              </Link>
+              {assessment.status === "DRAFT" ? (
+                <PublishDialog
+                  id={assessment.id}
+                  title={assessment.title}
+                  programme={assessment.module.programme.code}
+                />
+              ) : (
+                <AssessmentStatusDialog id={assessment.id} status={assessment.status} />
+              )}
+            </>
+          )
+        }
+      />
+
+      {assessment.status === "DRAFT" && (
+        <p className="text-muted-ink -mt-4">Draft. Students can’t see this yet.</p>
+      )}
+
+      <nav aria-label="Assessment" className="border-border flex gap-6 border-b">
+        <TabLink href={`/staff/assessments/${assessment.id}`} current={tab === "brief"}>
+          Brief
+        </TabLink>
+        <TabLink href={`/staff/assessments/${assessment.id}?tab=work`} current={tab === "work"}>
+          Student work{" "}
+          <span className="text-muted-ink font-normal tabular-nums">
+            ({submissions.length} of {submissions.length + missing.length})
+          </span>
+        </TabLink>
+      </nav>
+
+      {tab === "brief" ? (
+        <div className="flex flex-col gap-8">
+          <section aria-labelledby="brief-heading" className="flex flex-col gap-3">
+            <h2 id="brief-heading" className="sr-only">
+              Brief
+            </h2>
+            {assessment.briefUpdatedAt && (
+              <p className="text-muted-ink text-[14px]">
+                Updated {formatDate(assessment.briefUpdatedAt)}, after publishing. Students see this
+                date.
+              </p>
+            )}
+            {assessment.instructions ? (
+              <BriefText text={assessment.instructions} />
+            ) : (
+              <p className="text-muted-ink">
+                No instructions yet.
+                {academic && (
+                  <>
+                    {" "}
+                    <Link
+                      href={`/staff/assessments/${assessment.id}/edit`}
+                      className="text-ledger font-semibold underline underline-offset-4"
+                    >
+                      Write the brief
+                    </Link>
+                    .
+                  </>
+                )}
+              </p>
+            )}
+          </section>
+          <section aria-labelledby="files-heading" className="flex flex-col gap-3">
+            <h2 id="files-heading" className="text-lg font-semibold">
+              Files for students
+            </h2>
+            {assessment.attachments.length > 0 ? (
+              <AttachmentList files={assessment.attachments} />
+            ) : (
+              <p className="text-muted-ink">No files.</p>
+            )}
+          </section>
+        </div>
+      ) : (
+        studentWork
+      )}
     </div>
+  );
+}
+
+function TabLink({
+  href,
+  current,
+  children,
+}: {
+  href: string;
+  current: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <Link
+      href={href}
+      aria-current={current ? "page" : undefined}
+      className={cn(
+        "-mb-px border-b-2 py-2 font-semibold",
+        current ? "border-ledger" : "text-muted-ink hover:text-foreground border-transparent",
+      )}
+    >
+      {children}
+    </Link>
   );
 }
 
