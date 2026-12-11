@@ -102,3 +102,56 @@ export async function getMyResults(studentId: string) {
   }
   return { published, withheld };
 }
+
+/** Students with withheld results and the reasons, for the Registry. */
+export function listWithheldStudents() {
+  return db.student.findMany({
+    where: { marks: { some: { status: "WITHHELD" } } },
+    orderBy: { fullName: "asc" },
+    select: {
+      id: true,
+      studentNumber: true,
+      fullName: true,
+      marks: { where: { status: "WITHHELD" }, select: { withheldReason: true } },
+    },
+  });
+}
+
+/** Assessments with saved marks that aren't published yet, oldest deadline first. */
+export function listUnpublishedMarks() {
+  return db.assessment.findMany({
+    where: { marks: { some: { status: "DRAFT" } } },
+    orderBy: { deadline: "asc" },
+    select: {
+      id: true,
+      title: true,
+      module: { select: { code: true } },
+      _count: { select: { marks: { where: { status: "DRAFT" } } } },
+    },
+  });
+}
+
+/**
+ * Past-deadline assessments with work handed in but no mark yet, oldest deadline first.
+ * A submission is "unmarked" when that student has no mark for the assessment.
+ */
+export async function listAwaitingMarking(now: Date = new Date()) {
+  const assessments = await db.assessment.findMany({
+    where: { status: { not: "DRAFT" }, deadline: { lt: now }, submissions: { some: {} } },
+    orderBy: { deadline: "asc" },
+    select: {
+      id: true,
+      title: true,
+      deadline: true,
+      module: { select: { code: true } },
+      submissions: { select: { studentId: true } },
+      marks: { select: { studentId: true } },
+    },
+  });
+  return assessments
+    .map(({ submissions, marks, ...a }) => {
+      const marked = new Set(marks.map((m) => m.studentId));
+      return { ...a, unmarked: submissions.filter((s) => !marked.has(s.studentId)).length };
+    })
+    .filter((a) => a.unmarked > 0);
+}

@@ -4,6 +4,7 @@
 // students who enrolled before the deadline. Add Assessment.academicYear if one
 // programme runs the same assessment in several sessions.
 
+import { addDays } from "@/lib/dates";
 import { db } from "@/lib/db";
 
 const assessmentSummary = {
@@ -199,5 +200,35 @@ export function listModules() {
   return db.module.findMany({
     orderBy: { code: "asc" },
     select: { id: true, code: true, title: true, programme: { select: { code: true } } },
+  });
+}
+
+/** Open assessments due within `days`, soonest first, with how many have handed in. */
+export function listUpcomingDeadlines(now: Date = new Date(), days = 7) {
+  return db.assessment.findMany({
+    where: { status: "OPEN", deadline: { gt: now, lte: addDays(now, days) } },
+    orderBy: { deadline: "asc" },
+    select: {
+      id: true,
+      title: true,
+      deadline: true,
+      module: { select: { code: true } },
+      _count: { select: { submissions: true } },
+    },
+  });
+}
+
+/** Late work handed in within the last `days`, newest first (at most `take`). */
+export function listRecentLateSubmissions(now: Date = new Date(), days = 14, take = 10) {
+  return db.submission.findMany({
+    where: { isLate: true, submittedAt: { gte: addDays(now, -days) } },
+    orderBy: { submittedAt: "desc" },
+    take,
+    select: {
+      id: true,
+      submittedAt: true,
+      student: { select: { fullName: true } },
+      assessment: { select: { id: true, title: true } },
+    },
   });
 }
