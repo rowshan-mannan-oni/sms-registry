@@ -103,7 +103,15 @@ export async function enrolStudent(input: EnrolInput, staffUserId: string) {
             ...tuition,
           },
         },
-        user: { create: { email: input.email, role: "STUDENT", passwordHash } },
+        user: {
+          create: {
+            email: input.email,
+            role: "STUDENT",
+            passwordHash,
+            mustChangePassword: true,
+            accountEvents: { create: { action: "CREATED", actorId: staffUserId } },
+          },
+        },
       },
       select: { id: true, studentNumber: true, fullName: true, email: true },
     }),
