@@ -147,6 +147,9 @@ const DUPLICATES: Record<string, { message: string; field?: string }> = {
   Mark_studentId_assessmentId_key: {
     message: "Someone else has just entered a mark for this student. Reload the marksheet.",
   },
+  Extension_studentId_assessmentId_key: {
+    message: "Someone else has just given this student an extension. Reload the page.",
+  },
   Submission_studentId_assessmentId_key: {
     message: "Another upload for this assessment has just finished. Reload to see it.",
   },

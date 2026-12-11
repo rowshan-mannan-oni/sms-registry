@@ -7,6 +7,7 @@
 import { addDays } from "@/lib/dates";
 import { tutorScope, type StaffViewer } from "./access";
 import { db } from "@/lib/db";
+import { studentDeadline } from "./rules";
 
 const assessmentSummary = {
   id: true,
@@ -61,7 +62,20 @@ export async function getAssessmentDetail(assessmentId: string, staff: StaffView
       instructions: true,
       publishedAt: true,
       briefUpdatedAt: true,
+      deadlineMovedAt: true,
+      deadlineMovedBy: { select: { name: true } },
       attachments: attachmentSummary,
+      extensions: {
+        orderBy: { deadline: "asc" },
+        select: {
+          id: true,
+          deadline: true,
+          reason: true,
+          grantedAt: true,
+          grantedBy: { select: { name: true } },
+          student: { select: { id: true, studentNumber: true, fullName: true } },
+        },
+      },
       submissions: {
         orderBy: { submittedAt: "asc" },
         select: {
@@ -107,6 +121,18 @@ function visibleTo(student: StudentScope) {
   } as const;
 }
 
+/**
+ * A student sees their own deadline: with an extension, that replaces the assessment's,
+ * so every badge, group and upload rule downstream uses it. The reason is never selected.
+ */
+function withOwnDeadline<T extends { deadline: Date }>(
+  assessment: T,
+  extensions: { deadline: Date }[],
+): T & { extended: boolean } {
+  const deadline = studentDeadline(assessment.deadline, extensions[0] ?? null);
+  return { ...assessment, deadline, extended: deadline !== assessment.deadline };
+}
+
 function studentScope(studentId: string) {
   return db.student.findUniqueOrThrow({
     where: { id: studentId },
@@ -126,14 +152,18 @@ export async function listStudentAssessments(studentId: string) {
         where: { studentId },
         select: { id: true, fileName: true, submittedAt: true, isLate: true, attemptCount: true },
       },
+      extensions: { where: { studentId }, select: { deadline: true } },
     },
   });
   return {
     student,
-    assessments: assessments.map(({ submissions, ...a }) => ({
-      ...a,
-      submission: submissions[0] ?? null,
-    })),
+    assessments: assessments
+      .map(({ submissions, extensions, ...a }) => ({
+        ...withOwnDeadline(a, extensions),
+        submission: submissions[0] ?? null,
+      }))
+      // An extension can change the order.
+      .toSorted((a, b) => a.deadline.getTime() - b.deadline.getTime()),
   };
 }
 
@@ -151,7 +181,9 @@ export async function getStudentAssessment(studentId: string, assessmentId: stri
       instructions: true,
       publishedAt: true,
       briefUpdatedAt: true,
+      deadlineMovedAt: true,
       attachments: attachmentSummary,
+      extensions: { where: { studentId }, select: { deadline: true } },
       submissions: {
         where: { studentId },
         select: {
@@ -166,8 +198,11 @@ export async function getStudentAssessment(studentId: string, assessmentId: stri
     },
   });
   if (!assessment) return null;
-  const { submissions, ...rest } = assessment;
-  return { student, assessment: { ...rest, submission: submissions[0] ?? null } };
+  const { submissions, extensions, ...rest } = assessment;
+  return {
+    student,
+    assessment: { ...withOwnDeadline(rest, extensions), submission: submissions[0] ?? null },
+  };
 }
 
 /**

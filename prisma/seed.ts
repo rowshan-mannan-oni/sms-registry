@@ -451,6 +451,16 @@ const submissions: Record<string, SeedSubmission[]> = {
   "Mohammed Ali": [{ assessment: "bmCaseStudy", hours: -12, file: "Case study.pdf" }],
 };
 
+// ─── Extensions ─────────────────────────────────────────────────────────────
+// James missed the Software Project deadline (2 days ago); his tutor gave him until 5
+// days from now, so he can still hand in without a late flag. Days are from today.
+
+const extensions: Record<string, { assessment: AssessmentKey; days: number; reason?: string }[]> = {
+  "James O'Connor": [
+    { assessment: "csProject", days: 5, reason: "Medical note: flu, off for a week." },
+  ],
+};
+
 /** A real one-page PDF (it opens in any viewer) saying what it stands in for. */
 function placeholderPdf(line1: string, line2: string): Uint8Array {
   const text = (s: string) => s.replace(/[^\x20-\x7e]/g, "?").replace(/[()\\]/g, "");
@@ -506,6 +516,8 @@ async function main() {
       await tx.payment.deleteMany();
       await tx.feeCharge.deleteMany();
       await tx.mark.deleteMany();
+      await tx.extension.deleteMany();
+      await tx.assessment.updateMany({ data: { deadlineMovedAt: null, deadlineMovedById: null } });
       await tx.student.updateMany({ data: { feeHoldWaivedAt: null, feeHoldWaivedById: null } });
       await tx.moduleTutor.deleteMany();
       await tx.user.deleteMany();
@@ -576,6 +588,11 @@ async function main() {
             // Published four weeks before the deadline; drafts never.
             publishedAt: published ? officeHours(a.deadline - 28) : null,
             briefUpdatedAt: brief?.updated ? officeHours(brief.updated) : null,
+            // The Ethics Essay's deadline was moved later three days ago, by the academic.
+            ...(key === "dsEssay" && {
+              deadlineMovedAt: officeHours(-3),
+              deadlineMovedById: staffIds[1],
+            }),
           },
         });
         assessmentIds.set(key, created.id);
@@ -712,6 +729,19 @@ async function main() {
               submittedAt,
               isLate: isLate(submittedAt, due),
               attemptCount: sub.attempts ?? 1,
+            },
+          });
+        }
+
+        for (const ext of extensions[s.fullName] ?? []) {
+          await tx.extension.create({
+            data: {
+              studentId: student.id,
+              assessmentId: assessmentIds.get(ext.assessment)!,
+              deadline: deadline(ext.days),
+              reason: ext.reason,
+              grantedAt: officeHours(-1),
+              grantedById: staffIds[1],
             },
           });
         }
