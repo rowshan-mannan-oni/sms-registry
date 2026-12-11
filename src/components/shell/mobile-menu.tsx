@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { ThemeSwitch } from "@/components/shared/theme-switch";
 import { Button } from "@/components/ui/button";
@@ -37,6 +38,12 @@ export function MobileMenu({
           <div>
             <p className="font-semibold">{user.name}</p>
             <p className="text-muted-ink truncate">{user.email}</p>
+            <Link
+              href="/account/password"
+              className="text-ledger mt-1 inline-block font-semibold underline-offset-4 hover:underline"
+            >
+              Change password
+            </Link>
           </div>
           <ThemeSwitch initial={theme} />
           <SignOutButton />

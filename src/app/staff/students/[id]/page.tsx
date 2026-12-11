@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { RecordHeader } from "@/components/shared/record-header";
 import { StatusBadge } from "@/components/shared/status-badge";
+import { ResetPasswordDialog } from "@/features/accounts/components/account-dialogs";
 import { requireStaff } from "@/features/auth/guards";
 import { AddChargeDialog } from "@/features/fees/components/add-charge-dialog";
 import { FeeAccount } from "@/features/fees/components/fee-account";
@@ -75,6 +76,11 @@ export default async function StudentRecordPage({ params }: Props) {
                 options={nextStatuses}
               />
             )}
+            <ResetPasswordDialog
+              url={`/api/students/${student.id}/reset-password`}
+              email={student.email}
+              name={student.fullName}
+            />
           </>
         }
       />
