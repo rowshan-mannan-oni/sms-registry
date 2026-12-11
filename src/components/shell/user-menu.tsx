@@ -1,12 +1,14 @@
 "use client";
 
 import { ChevronDown } from "lucide-react";
+import Link from "next/link";
 import { useState } from "react";
 import { applyTheme } from "@/components/shared/theme-switch";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
@@ -56,6 +58,10 @@ export function UserMenu({ user, theme: initial, placement }: Props) {
           <span className="block font-semibold">{user.name}</span>
           <span className="text-muted-ink block truncate">{user.email}</span>
         </DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem asChild>
+          <Link href="/account/password">Change password</Link>
+        </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuLabel className="text-muted-ink text-[13px]">Theme</DropdownMenuLabel>
         {/* Radio items (not plain buttons) so the theme can be changed with the keyboard. */}

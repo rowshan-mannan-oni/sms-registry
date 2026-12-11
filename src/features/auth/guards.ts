@@ -6,9 +6,11 @@ import { redirect } from "next/navigation";
 import { homeFor, isStaff, type StaffRole } from "./rules";
 import { getSession, type Session } from "./session";
 
+/** Signed in, with a password of their own: a temporary one must be changed first. */
 export async function requireUser(): Promise<Session> {
   const session = await getSession();
   if (!session) redirect("/login");
+  if (session.mustChangePassword) redirect("/account/password");
   return session;
 }
 

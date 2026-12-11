@@ -46,12 +46,16 @@ export const getSession = cache(async () => {
           email: true,
           role: true,
           name: true,
+          mustChangePassword: true,
+          deactivatedAt: true,
           student: { select: { id: true, fullName: true, studentNumber: true } },
         },
       },
     },
   });
   if (!session) return null;
+  // Deactivating deletes sessions too; this covers one that slipped through.
+  if (session.user.deactivatedAt) return null;
 
   const now = new Date();
   if (session.expiresAt <= now) {
@@ -66,7 +70,9 @@ export const getSession = cache(async () => {
 
   const { user } = session;
   return {
+    sessionId: id,
     userId: user.id,
+    mustChangePassword: user.mustChangePassword,
     email: user.email,
     role: user.role,
     // A CHECK constraint guarantees staff have a name and students have a record.

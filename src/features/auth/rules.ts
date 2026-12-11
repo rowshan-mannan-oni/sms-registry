@@ -30,6 +30,16 @@ export const ROLE_LABEL: Record<Role, string> = {
   STUDENT: "Student",
 };
 
+/**
+ * Accounts are managed only from the level above. In the app, Registry manages
+ * Academic accounts (students' logins come with enrolment). Registry accounts are
+ * managed only by the setup script, so nobody can create or unlock an account
+ * with their own level of access.
+ */
+export function canManageStaffAccount(actor: Role, target: Role): boolean {
+  return actor === "REGISTRY" && target === "ACADEMIC";
+}
+
 /** Where each role lands after signing in. */
 export function homeFor(role: Role): string {
   return isStaff(role) ? "/staff" : "/student";

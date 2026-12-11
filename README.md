@@ -48,7 +48,7 @@ Every account uses the password **`registry-demo`**.
 
 | Role    | Email                                                      | Notes                                       |
 | ------- | ---------------------------------------------------------- | ------------------------------------------- |
-| Staff   | `registry@uni.example`                                     | Registry: students, fees; views assessments |
+| Staff   | `registry@uni.example`                                     | Registry: students, fees, staff accounts; views assessments |
 | Staff   | `academic@uni.example`                                     | Academic: creates and closes assessments    |
 | Student | `oliver.bennett@uni.example`                               | Overdue fees, so results are withheld       |
 | Student | `amelia.clarke@uni.example`                                | Fully paid, results published               |
@@ -71,11 +71,28 @@ Every account uses the password **`registry-demo`**.
 | `npm run db:seed`   | Reset the demo data                              |
 | `npm test`          | Run the unit tests (business rules)              |
 | `npm run db:studio` | Browse the database in Prisma Studio             |
+| `npm run account -- …` | Manage Registry accounts (see below)          |
+
+## Accounts
+
+There are three roles: **Registry**, **Academic** and **Student**. Nobody manages accounts at their own level, including their own:
+
+- **Registry** accounts are managed only by whoever runs the server, with the setup script:
+  ```bash
+  npm run account -- create "Sarah Mitchell" registry@uni.example
+  npm run account -- reset registry@uni.example
+  npm run account -- deactivate registry@uni.example
+  npm run account -- reactivate registry@uni.example
+  ```
+- **Registry** creates **Academic** accounts on the Accounts page, and can reset their passwords and deactivate or reactivate them.
+- **Student** logins are created at enrolment. Registry can reset a student's password from their record. Students are never deactivated: a withdrawn student keeps read access to results and fees.
+
+New and reset accounts get a temporary password, shown once, and must choose their own at their next sign-in. Anyone can change their password from their menu, which signs out their other devices. A deactivated account is signed out at once and can't sign in. Accounts are never deleted, and each creation, reset, password change and (de)activation is recorded with who did it and when.
 
 ## Future scope
 
-- **Email the student their sign-in.** Today staff see a temporary password once, right after enrolling, and hand it over. With an email service, an "Email sign-in link" button would send the student a one-time link (valid for a day, single use) to set their own password. The link is sent instead of the password itself, so no working password ever sits in an inbox. The same button would replace a forgotten password.
-- **Students change their password whenever they like**, from an account page: enter the current password, then the new one. All their other sessions are signed out.
+- **Email the sign-in instead of showing it.** Today Registry sees a temporary password once (after enrolling, creating an academic, or a reset) and hands it over. With an email service, an "Email sign-in link" button would send the student a one-time link (valid for a day, single use) to set their own password. The link is sent instead of the password itself, so no working password ever sits in an inbox. The same button would replace a forgotten password.
+- **Academics limited to their own modules.** Any academic can work on any module. Module tutors (academic ↔ module) would narrow assessments and marking to their own modules.
 - **Refund a credit.** An overpaid account shows as "in credit", but paying the money back isn't recorded yet. A refund entry (amount, date, reference) would reduce the credit, with the same void rule as payments.
 - **Instalment plans.** Tuition is one charge with one due date. Splitting it into instalments (e.g. Oct / Jan / Apr, or Student Loan Company portions) would make "overdue" apply to each instalment.
 - **Upload straight to storage.** Files go through the app's server, so they're capped at 4 MB (Vercel refuses request bodies over 4.5 MB). Uploading from the browser directly to file storage would lift the cap.

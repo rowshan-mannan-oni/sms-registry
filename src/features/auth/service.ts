@@ -13,10 +13,11 @@ export async function authenticate(
 ): Promise<{ id: string; role: Role } | null> {
   const user = await db.user.findUnique({
     where: { email },
-    select: { id: true, role: true, passwordHash: true },
+    select: { id: true, role: true, passwordHash: true, deactivatedAt: true },
   });
 
-  if (!user) {
+  // A deactivated account gets the same answer and timing as an unknown one.
+  if (!user || user.deactivatedAt) {
     await verifyPassword(password, await (dummyHash ??= hashPassword("not-a-real-password")));
     return null;
   }

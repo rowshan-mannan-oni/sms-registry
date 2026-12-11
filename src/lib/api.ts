@@ -33,12 +33,20 @@ type Handler<P> = (
   context: { params: P; session: Session },
 ) => Promise<Response | unknown>;
 
-export function apiHandler<P = Record<string, never>>(access: Access, handler: Handler<P>) {
+export function apiHandler<P = Record<string, never>>(
+  access: Access,
+  handler: Handler<P>,
+  /** Only for the route that sets a new password: everything else waits until it's done. */
+  options: { duringPasswordChange?: boolean } = {},
+) {
   return async (request: Request, context: { params: Promise<P> }): Promise<Response> => {
     try {
       const session = await getSession();
       if (!session) throw new UnauthorizedError();
       if (!allows(access, session)) throw new ForbiddenError();
+      if (session.mustChangePassword && !options.duringPasswordChange) {
+        throw new ForbiddenError("Set your own password first.");
+      }
 
       const result = await handler(request, { params: await context.params, session });
       return result instanceof Response ? result : Response.json({ data: result ?? null });

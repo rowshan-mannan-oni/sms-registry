@@ -449,6 +449,7 @@ async function main() {
     async (tx) => {
       // Children before parents: foreign keys use ON DELETE RESTRICT.
       await tx.session.deleteMany();
+      await tx.accountEvent.deleteMany();
       // These point at both students and staff users.
       await tx.statusChange.deleteMany();
       await tx.payment.deleteMany();
@@ -464,8 +465,15 @@ async function main() {
 
       const staffIds: string[] = [];
       for (const s of staff) {
+        // Registry accounts come from the setup script (no actor); Registry creates academics.
         const user = await tx.user.create({
-          data: { ...s, passwordHash: await hashPassword(DEMO_PASSWORD) },
+          data: {
+            ...s,
+            passwordHash: await hashPassword(DEMO_PASSWORD),
+            accountEvents: {
+              create: { action: "CREATED", actorId: s.role === "ACADEMIC" ? staffIds[0] : null },
+            },
+          },
         });
         staffIds.push(user.id);
       }
@@ -555,7 +563,14 @@ async function main() {
             status: finalStatus,
             createdAt: enrolledAt,
             user: {
-              create: { email, role: "STUDENT", passwordHash: await hashPassword(DEMO_PASSWORD) },
+              create: {
+                email,
+                role: "STUDENT",
+                passwordHash: await hashPassword(DEMO_PASSWORD),
+                accountEvents: {
+                  create: { action: "CREATED", actorId: changedById, at: enrolledAt },
+                },
+              },
             },
             statusChanges: { create: statusChanges },
             feeCharges: { create: charges },

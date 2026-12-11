@@ -82,24 +82,52 @@ enum WithholdReason {
 /// A login. Staff accounts have a name; student accounts link to their Student
 /// record and use its name (a CHECK constraint enforces exactly one of the two).
 model User {
-  id           String   @id @default(cuid())
+  id                 String    @id @default(cuid())
   /// Stored lowercased, so sign-in is case-insensitive.
-  email        String   @unique
+  email              String    @unique
   /// scrypt hash including its salt and settings; see src/features/auth/password.ts.
-  passwordHash String
-  role         Role
+  passwordHash       String
+  role               Role
   /// Staff only.
-  name         String?
+  name               String?
   /// Students only: the one record this login may see.
-  studentId    String?  @unique
-  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+  studentId          String?   @unique
+  createdAt          DateTime  @default(now()) @db.Timestamptz(3)
+  /// New accounts and reset passwords: the user must choose their own password before anything else.
+  mustChangePassword Boolean   @default(false)
+  /// Staff only. A deactivated account can't sign in. Never deleted: it authors records.
+  deactivatedAt      DateTime? @db.Timestamptz(3)
 
-  student       Student?       @relation(fields: [studentId], references: [id], onDelete: Restrict)
-  sessions      Session[]
-  statusChanges StatusChange[]
-  feeCharges    FeeCharge[]    @relation("ChargeCreatedBy")
-  payments      Payment[]      @relation("PaymentRecordedBy")
-  voids         Payment[]      @relation("PaymentVoidedBy")
+  student        Student?       @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  accountEvents  AccountEvent[] @relation("EventSubject")
+  accountActions AccountEvent[] @relation("EventActor")
+  sessions       Session[]
+  statusChanges  StatusChange[]
+  feeCharges     FeeCharge[]    @relation("ChargeCreatedBy")
+  payments       Payment[]      @relation("PaymentRecordedBy")
+  voids          Payment[]      @relation("PaymentVoidedBy")
+}
+
+enum AccountAction {
+  CREATED
+  PASSWORD_RESET
+  PASSWORD_CHANGED
+  DEACTIVATED
+  REACTIVATED
+}
+
+/// Who did what to which account, and when. actorId null = the setup script or the seed.
+model AccountEvent {
+  id      String        @id @default(cuid())
+  userId  String
+  action  AccountAction
+  actorId String?
+  at      DateTime      @default(now()) @db.Timestamptz(3)
+
+  user  User  @relation("EventSubject", fields: [userId], references: [id], onDelete: Restrict)
+  actor User? @relation("EventActor", fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([userId, at])
 }
 
 /// One signed-in browser. The cookie holds a random token; only its SHA-256 hash

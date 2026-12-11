@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { homeFor, safeRedirectPath, sessionExpiry, shouldRenew } from "./rules";
+import {
+  canManageStaffAccount,
+  homeFor,
+  safeRedirectPath,
+  sessionExpiry,
+  shouldRenew,
+} from "./rules";
 
 const DAY = 24 * 60 * 60 * 1000;
 const now = new Date("2026-12-09T12:00:00Z");
@@ -47,5 +53,21 @@ describe("safeRedirectPath", () => {
 
   it("refuses absurdly long values", () => {
     expect(safeRedirectPath("/" + "a".repeat(3000))).toBeNull();
+  });
+});
+
+describe("canManageStaffAccount", () => {
+  it("lets Registry manage Academic accounts only", () => {
+    expect(canManageStaffAccount("REGISTRY", "ACADEMIC")).toBe(true);
+    expect(canManageStaffAccount("REGISTRY", "REGISTRY")).toBe(false);
+    expect(canManageStaffAccount("REGISTRY", "STUDENT")).toBe(false);
+  });
+
+  it("gives Academic and Student no account management", () => {
+    for (const actor of ["ACADEMIC", "STUDENT"] as const) {
+      for (const target of ["REGISTRY", "ACADEMIC", "STUDENT"] as const) {
+        expect(canManageStaffAccount(actor, target)).toBe(false);
+      }
+    }
   });
 });
