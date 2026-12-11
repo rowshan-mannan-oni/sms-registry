@@ -507,6 +507,7 @@ async function main() {
       await tx.feeCharge.deleteMany();
       await tx.mark.deleteMany();
       await tx.student.updateMany({ data: { feeHoldWaivedAt: null, feeHoldWaivedById: null } });
+      await tx.moduleTutor.deleteMany();
       await tx.user.deleteMany();
       await tx.submission.deleteMany();
       await tx.assessmentAttachment.deleteMany();
@@ -546,6 +547,17 @@ async function main() {
         });
         moduleIds.set(m.code, created.id);
       }
+      // The Registry assigned the academic to Computer Science and Data Science. Business
+      // Management has no tutor yet, so its assessments are hidden from them.
+      await tx.moduleTutor.createMany({
+        data: modules
+          .filter((m) => m.programme !== "BA-BM")
+          .map((m) => ({
+            moduleId: moduleIds.get(m.code)!,
+            userId: staffIds[1],
+            assignedById: changedById,
+          })),
+      });
 
       const assessmentIds = new Map<AssessmentKey, string>();
       for (const [key, a] of Object.entries(assessments) as [

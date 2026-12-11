@@ -1,6 +1,6 @@
 import { db } from "@/lib/db";
 
-/** Staff accounts, Registry first, with who created them and the latest change. */
+/** Staff accounts, Registry first, with who created them, the latest change and modules taught. */
 export async function listStaffAccounts() {
   const users = await db.user.findMany({
     where: { role: { not: "STUDENT" } },
@@ -12,6 +12,10 @@ export async function listStaffAccounts() {
       role: true,
       mustChangePassword: true,
       deactivatedAt: true,
+      tutorOf: {
+        orderBy: { module: { code: "asc" } },
+        select: { module: { select: { id: true, code: true, title: true } } },
+      },
       accountEvents: {
         orderBy: { at: "desc" },
         select: { action: true, at: true, actor: { select: { name: true } } },

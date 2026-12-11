@@ -111,6 +111,8 @@ model User {
   marksEntered   Mark[]         @relation("MarkEnteredBy")
   marksDecided   Mark[]         @relation("MarkDecidedBy")
   feeHoldWaivers Student[]      @relation("FeeHoldWaivedBy")
+  tutorOf        ModuleTutor[]  @relation("ModuleTutor")
+  tutorsAssigned ModuleTutor[]  @relation("ModuleTutorAssignedBy")
 }
 
 enum AccountAction {
@@ -172,10 +174,27 @@ model Module {
   title       String
   programmeId String
 
-  programme   Programme    @relation(fields: [programmeId], references: [id])
+  programme   Programme     @relation(fields: [programmeId], references: [id])
   assessments Assessment[]
+  tutors      ModuleTutor[]
 
   @@index([programmeId])
+}
+
+/// An academic the Registry has assigned to a module. Academics see and work on only
+/// their modules' assessments. Unassigning deletes the row.
+model ModuleTutor {
+  moduleId     String
+  userId       String
+  assignedAt   DateTime @default(now()) @db.Timestamptz(3)
+  assignedById String
+
+  module     Module @relation(fields: [moduleId], references: [id], onDelete: Restrict)
+  user       User   @relation("ModuleTutor", fields: [userId], references: [id], onDelete: Restrict)
+  assignedBy User   @relation("ModuleTutorAssignedBy", fields: [assignedById], references: [id], onDelete: Restrict)
+
+  @@id([moduleId, userId])
+  @@index([userId])
 }
 
 // ─── Students ───────────────────────────────────────────────────────────────

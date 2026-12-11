@@ -118,3 +118,65 @@ export function AccountStatusDialog({
     </FormDialog>
   );
 }
+
+type ModuleOption = { id: string; code: string; title: string; programme: { code: string } };
+
+/** The Registry ticks the modules an academic teaches; they see only those assessments. */
+export function TutorModulesDialog({
+  id,
+  name,
+  modules,
+  assigned,
+}: {
+  id: string;
+  name: string;
+  /** Every module, to choose from. */
+  modules: ModuleOption[];
+  /** Ids of the modules they teach now. */
+  assigned: string[];
+}) {
+  const programmes = Object.groupBy(modules, (m) => m.programme.code);
+  return (
+    <FormDialog
+      trigger={
+        <Button variant="outline" className="bg-background" aria-label={`Modules for ${name}`}>
+          Modules
+        </Button>
+      }
+      title={`Modules ${name} teaches`}
+      description="They see and work on only these modules’ assessments: briefs, student work and marks."
+      submitLabel="Save modules"
+      method="POST"
+      url={`/api/staff-accounts/${id}/modules`}
+    >
+      {(errorsFor) => (
+        <>
+          {Object.entries(programmes).map(([programme, options]) => (
+            <fieldset key={programme} className="flex flex-col">
+              <legend className="mb-1 font-semibold">{programme}</legend>
+              {options!.map((m) => (
+                <label key={m.id} className="flex min-h-11 items-center gap-3">
+                  <input
+                    type="checkbox"
+                    name="moduleIds"
+                    value={m.id}
+                    defaultChecked={assigned.includes(m.id)}
+                    className="accent-ledger size-5 shrink-0"
+                  />
+                  <span>
+                    <span className="tabular-nums">{m.code}</span> {m.title}
+                  </span>
+                </label>
+              ))}
+            </fieldset>
+          ))}
+          {errorsFor("moduleIds") && (
+            <p role="alert" className="text-red-ink">
+              {errorsFor("moduleIds")!.join(" ")}
+            </p>
+          )}
+        </>
+      )}
+    </FormDialog>
+  );
+}

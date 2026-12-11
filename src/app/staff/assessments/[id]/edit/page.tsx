@@ -12,9 +12,12 @@ export const metadata: Metadata = { title: "Edit brief" };
 
 /** Academics write the brief here: text saved together, files added and removed one by one. */
 export default async function EditBriefPage({ params }: PageProps<"/staff/assessments/[id]/edit">) {
-  await requireStaff("ACADEMIC");
+  const session = await requireStaff("ACADEMIC");
   const id = (await params).id;
-  const [assessment, modules] = await Promise.all([getAssessmentDetail(id), listModules()]);
+  const [assessment, modules] = await Promise.all([
+    getAssessmentDetail(id, session),
+    listModules(session),
+  ]);
   if (!assessment) notFound();
   const draft = assessment.status === "DRAFT";
 

@@ -6,14 +6,14 @@ import { NotFoundError } from "@/lib/errors";
 import { readStoredFile } from "@/lib/storage";
 
 /**
- * GET /api/attachments/:id/file : a file from a brief. Staff can download any; a student
+ * GET /api/attachments/:id/file : a file from a brief. Staff of that module (or Registry); a student
  * only those of assessments they can see (published, their programme). 404 otherwise.
  */
 export const GET = apiHandler<{ id: string }>(
   "SIGNED_IN",
   async (_request, { params, session }) => {
     const viewer = isStaff(session.role)
-      ? ({ staff: true } as const)
+      ? { staff: session }
       : session.studentId
         ? { studentId: session.studentId }
         : null;

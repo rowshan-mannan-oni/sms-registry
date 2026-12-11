@@ -2,6 +2,7 @@
 
 import { getStudentAccount } from "@/features/fees/queries";
 import { db } from "@/lib/db";
+import { tutorScope, type StaffViewer } from "@/features/assessments/access";
 import { feeHoldApplies } from "./rules";
 
 /**
@@ -118,9 +119,9 @@ export function listWithheldStudents() {
 }
 
 /** Assessments with saved marks that aren't published yet, oldest deadline first. */
-export function listUnpublishedMarks() {
+export function listUnpublishedMarks(staff: StaffViewer) {
   return db.assessment.findMany({
-    where: { marks: { some: { status: "DRAFT" } } },
+    where: { marks: { some: { status: "DRAFT" } }, ...tutorScope(staff) },
     orderBy: { deadline: "asc" },
     select: {
       id: true,
@@ -135,9 +136,14 @@ export function listUnpublishedMarks() {
  * Past-deadline assessments with work handed in but no mark yet, oldest deadline first.
  * A submission is "unmarked" when that student has no mark for the assessment.
  */
-export async function listAwaitingMarking(now: Date = new Date()) {
+export async function listAwaitingMarking(staff: StaffViewer, now: Date = new Date()) {
   const assessments = await db.assessment.findMany({
-    where: { status: { not: "DRAFT" }, deadline: { lt: now }, submissions: { some: {} } },
+    where: {
+      status: { not: "DRAFT" },
+      deadline: { lt: now },
+      submissions: { some: {} },
+      ...tutorScope(staff),
+    },
     orderBy: { deadline: "asc" },
     select: {
       id: true,
