@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classify, isValidScore } from "./rules";
+import { classify, feeHoldApplies, isValidScore, planMarkChange } from "./rules";
 
 describe("classify", () => {
   it.each([
@@ -11,7 +11,7 @@ describe("classify", () => {
     [69, "MERIT"],
     [70, "DISTINCTION"],
     [100, "DISTINCTION"],
-  ])("%i → %s", (score, expected) => {
+  ])("%i â†’ %s", (score, expected) => {
     expect(classify(score)).toBe(expected);
   });
 
@@ -26,5 +26,63 @@ describe("isValidScore", () => {
     expect(isValidScore(100)).toBe(true);
     expect(isValidScore(100.5)).toBe(false);
     expect(isValidScore(-1)).toBe(false);
+  });
+});
+
+describe("planMarkChange", () => {
+  const draft = { score: 55, status: "DRAFT" as const };
+  const published = { score: 55, status: "PUBLISHED" as const };
+  const withheld = { score: 55, status: "WITHHELD" as const };
+
+  it("creates a mark in an empty cell, and ignores an empty cell with no mark", () => {
+    expect(planMarkChange(null, 62)).toEqual({ kind: "create", score: 62 });
+    expect(planMarkChange(null, null)).toEqual({ kind: "none" });
+  });
+
+  it("accepts 0 and 100 and refuses anything else", () => {
+    expect(planMarkChange(null, 0).kind).toBe("create");
+    expect(planMarkChange(null, 100).kind).toBe("create");
+    for (const bad of [-1, 101, 65.5, Number.NaN]) {
+      expect(planMarkChange(null, bad).kind).toBe("refuse");
+    }
+  });
+
+  it("leaves an unchanged score alone, so a released mark stays released", () => {
+    expect(planMarkChange(published, 55)).toEqual({ kind: "none" });
+    expect(planMarkChange(withheld, 55)).toEqual({ kind: "none" });
+  });
+
+  it("returns a changed published mark to draft", () => {
+    expect(planMarkChange(published, 58)).toEqual({
+      kind: "update",
+      score: 58,
+      wasPublished: true,
+    });
+    expect(planMarkChange(draft, 60)).toEqual({ kind: "update", score: 60, wasPublished: false });
+  });
+
+  it("removes a draft, but never a published mark", () => {
+    expect(planMarkChange(draft, null)).toEqual({ kind: "delete" });
+    expect(planMarkChange(published, null).kind).toBe("refuse");
+  });
+
+  it("refuses to change or remove a withheld mark: the Registry lifts it first", () => {
+    expect(planMarkChange(withheld, 40)).toMatchObject({
+      kind: "refuse",
+      reason: expect.stringMatching(/withheld/),
+    });
+    expect(planMarkChange(withheld, null)).toMatchObject({
+      kind: "refuse",
+      reason: expect.stringMatching(/withheld/),
+    });
+  });
+});
+
+describe("feeHoldApplies", () => {
+  it("hides results only while fees are overdue and nobody has waived it", () => {
+    expect(feeHoldApplies(true, null)).toBe(true);
+    expect(feeHoldApplies(true, new Date())).toBe(false);
+    expect(feeHoldApplies(false, null)).toBe(false);
+    expect(feeHoldApplies(false, new Date())).toBe(false);
   });
 });

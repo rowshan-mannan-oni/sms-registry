@@ -50,7 +50,7 @@ Every account uses the password **`registry-demo`**.
 | ------- | ---------------------------------------------------------- | ------------------------------------------- |
 | Staff   | `registry@uni.example`                                     | Registry: students, fees, staff accounts; views assessments |
 | Staff   | `academic@uni.example`                                     | Academic: writes, publishes and closes assessments |
-| Student | `oliver.bennett@uni.example`                               | Overdue fees, so results are withheld       |
+| Student | `oliver.bennett@uni.example`                               | Overdue fees, so published results are hidden |
 | Student | `amelia.clarke@uni.example`                                | Fully paid, results published               |
 | Student | any seeded student: `firstname.lastname@uni.example`       | The seed prints the full list               |
 
@@ -89,6 +89,15 @@ There are three roles: **Registry**, **Academic** and **Student**. Nobody manage
 
 New and reset accounts get a temporary password, shown once, and must choose their own at their next sign-in. Anyone can change their password from their menu, which signs out their other devices. A deactivated account is signed out at once and can't sign in. Accounts are never deleted, and each creation, reset, password change and (de)activation is recorded with who did it and when.
 
+## Results
+
+1. An **academic** opens an assessment's **Marks** tab and enters marks (0–100). The classification (Fail, Pass, Merit, Distinction) updates as they type. Saved marks are **not released** until the academic presses **Publish**.
+2. A student with **overdue fees** doesn't see published results. This is checked every time they look, so paying the balance shows them at once. **Registry** can choose **Show results anyway** on the student's record (for a payment plan or a sponsor), which records who and when.
+3. **Registry** can also **withhold** a student's results for another reason (academic misconduct, mitigating circumstances, other) and later lift it. While withheld, the academic can't change those marks.
+4. The **student** sees what's published under **Results**. Anything hidden shows only "contact the Registry", never the reason.
+
+Changing a published mark takes it back to unreleased until it's published again. Classifications are never stored; they're always worked out from the score.
+
 ## Future scope
 
 - **Email the sign-in instead of showing it.** Today Registry sees a temporary password once (after enrolling, creating an academic, or a reset) and hands it over. With an email service, an "Email sign-in link" button would send the student a one-time link (valid for a day, single use) to set their own password. The link is sent instead of the password itself, so no working password ever sits in an inbox. The same button would replace a forgotten password.
@@ -97,5 +106,8 @@ New and reset accounts get a temporary password, shown once, and must choose the
 - **Instalment plans.** Tuition is one charge with one due date. Splitting it into instalments (e.g. Oct / Jan / Apr, or Student Loan Company portions) would make "overdue" apply to each instalment.
 - **Upload straight to storage.** Files go through the app's server, so they're capped at 4 MB (Vercel refuses request bodies over 4.5 MB). Uploading from the browser directly to file storage would lift the cap.
 - **Change a deadline, and grant extensions.** Deadlines are set when an assessment is created. Editing them, and per-student extensions that aren't flagged late, are the next steps. A submission's late flag is fixed when it's made, so moving a deadline never rewrites history.
+- **Release results by assessment.** Academics publish per assessment and Registry withholds per student (all of that student's marks at once). Withholding a single mark, and exam-board sign-off before publishing, are next.
+- **Mark history.** A mark records who entered it and who released or withheld it. An audit trail of every change, and second marking/moderation, are the next steps.
+- **Module and degree classification.** Each mark is classified on its own, as the brief asks. Weighted module marks and a final degree classification need credit weightings.
 - **Richer briefs.** A brief is plain text (paragraphs, lists and links) plus files. Headings and bold, scheduled publishing, and a comment thread per assessment would make it closer to a full learning platform. Each needs a safe-HTML policy or a notification channel first.
 - **Assessments per session.** An assessment belongs to a module, not to a session, so "who should submit" means students on the programme who enrolled before the deadline.

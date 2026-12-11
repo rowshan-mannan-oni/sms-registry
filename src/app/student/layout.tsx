@@ -8,10 +8,10 @@ import { requireStudent } from "@/features/auth/guards";
 import { parseTheme, THEME_COOKIE } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 
-// Results is added in Phase 6.
 const STUDENT_NAV: readonly NavItem[] = [
   { href: "/student", label: "Overview" },
   { href: "/student/assessments", label: "Assessments" },
+  { href: "/student/results", label: "Results" },
   { href: "/student/fees", label: "Fees" },
 ];
 

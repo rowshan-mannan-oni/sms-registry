@@ -91,6 +91,8 @@ export function getStudentRecord(studentId: string) {
       feeStatus: true,
       status: true,
       createdAt: true,
+      feeHoldWaivedAt: true,
+      feeHoldWaivedBy: { select: { name: true } },
       programme: { select: { code: true, name: true } },
       statusChanges: {
         orderBy: { changedAt: "desc" },

@@ -241,7 +241,7 @@ const students: SeedStudent[] = [
 
   // This year's intake ────────────────────────────────────────────────────────
   {
-    // Overdue: paid less than a third. Results withheld for outstanding fees.
+    // Overdue: paid less than a third. Marks published, but hidden from him by the fee hold.
     fullName: "Oliver Bennett",
     dateOfBirth: "2007-09-30",
     programme: "BSC-CS",
@@ -252,8 +252,8 @@ const students: SeedStudent[] = [
     tuition: [{ academicYear: currentSession, dueIn: -68 }],
     payments: [{ amountPence: 600_000, daysAgo: 80, reference: "CARD-44817", method: "CARD" }],
     marks: [
-      { assessment: "csPortfolio", score: 58, status: "WITHHELD", withheld: "OUTSTANDING_FEES" },
-      { assessment: "csSqlTest", score: 61, status: "WITHHELD", withheld: "OUTSTANDING_FEES" },
+      { assessment: "csPortfolio", score: 58, status: "PUBLISHED" },
+      { assessment: "csSqlTest", score: 61, status: "PUBLISHED" },
     ],
   },
   {
@@ -501,12 +501,13 @@ async function main() {
       // Children before parents: foreign keys use ON DELETE RESTRICT.
       await tx.session.deleteMany();
       await tx.accountEvent.deleteMany();
-      // These point at both students and staff users.
+      // These point at both students and staff users (marks: who entered and released them).
       await tx.statusChange.deleteMany();
       await tx.payment.deleteMany();
       await tx.feeCharge.deleteMany();
-      await tx.user.deleteMany();
       await tx.mark.deleteMany();
+      await tx.student.updateMany({ data: { feeHoldWaivedAt: null, feeHoldWaivedById: null } });
+      await tx.user.deleteMany();
       await tx.submission.deleteMany();
       await tx.assessmentAttachment.deleteMany();
       await tx.assessment.deleteMany();
@@ -666,7 +667,13 @@ async function main() {
                 score: m.score,
                 status: m.status,
                 withheldReason: m.withheld,
-                publishedAt: m.status === "PUBLISHED" ? day(-5) : null,
+                // Withheld marks had been published first.
+                publishedAt: m.status === "DRAFT" ? null : day(-5),
+                // The academic marked and published it; the Registry officer withheld it.
+                enteredById: staffIds[1],
+                decidedById: { DRAFT: null, PUBLISHED: staffIds[1], WITHHELD: changedById }[
+                  m.status
+                ],
               })),
             },
           },

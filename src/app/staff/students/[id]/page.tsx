@@ -5,6 +5,14 @@ import { RecordHeader } from "@/components/shared/record-header";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { ResetPasswordDialog } from "@/features/accounts/components/account-dialogs";
 import { requireStaff } from "@/features/auth/guards";
+import {
+  FeeHoldWaiverDialog,
+  LiftWithholdDialog,
+  WithholdResultsDialog,
+} from "@/features/results/components/release-dialogs";
+import { StudentMarks } from "@/features/results/components/student-marks";
+import { getStudentMarks } from "@/features/results/queries";
+import { feeHoldApplies, WITHHOLD_FROM } from "@/features/results/rules";
 import { AddChargeDialog } from "@/features/fees/components/add-charge-dialog";
 import { FeeAccount } from "@/features/fees/components/fee-account";
 import { RecordPaymentDialog } from "@/features/fees/components/record-payment-dialog";
@@ -16,7 +24,7 @@ import { ENROLMENT_STATUS, FEE_STATUS_LABEL } from "@/features/students/display"
 import { getStudentRecord } from "@/features/students/queries";
 import { ageOn, allowedNextStatuses } from "@/features/students/rules";
 import { todayInLondon } from "@/lib/dates";
-import { formatDate } from "@/lib/format";
+import { formatDate, formatMoney } from "@/lib/format";
 
 type Props = PageProps<"/staff/students/[id]">;
 
@@ -31,15 +39,21 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function StudentRecordPage({ params }: Props) {
   await requireStaff("REGISTRY");
   const { id } = await params;
-  const [student, account] = await Promise.all([
+  // Taken before reading the marks: a release refuses any mark changed after it (409).
+  const seenAt = new Date().toISOString();
+  const [student, account, marks] = await Promise.all([
     getStudentRecord(id),
     getStudentAccount(id, { includeVoided: true }),
+    getStudentMarks(id),
   ]);
   if (!student) notFound();
 
   const today = todayInLondon();
   const status = ENROLMENT_STATUS[student.status];
   const nextStatuses = allowedNextStatuses(student.status);
+  const feeHold = feeHoldApplies(account.summary.isOverdue, student.feeHoldWaivedAt);
+  const withholdable = marks.filter((m) => WITHHOLD_FROM.includes(m.status)).length;
+  const withheld = marks.filter((m) => m.status === "WITHHELD").length;
 
   return (
     <div className="flex flex-col gap-8">
@@ -122,6 +136,47 @@ export default async function StudentRecordPage({ params }: Props) {
           </div>
         </div>
         <FeeAccount account={account} staff />
+      </section>
+
+      <section aria-labelledby="results-heading" className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 id="results-heading" className="text-lg font-semibold">
+            Results
+          </h2>
+          <div className="flex flex-wrap gap-2">
+            {withholdable > 0 && (
+              <WithholdResultsDialog
+                studentId={student.id}
+                name={student.fullName}
+                count={withholdable}
+                seenAt={seenAt}
+              />
+            )}
+            {withheld > 0 && (
+              <LiftWithholdDialog
+                studentId={student.id}
+                name={student.fullName}
+                count={withheld}
+                seenAt={seenAt}
+              />
+            )}
+          </div>
+        </div>
+        {(account.summary.isOverdue || student.feeHoldWaivedAt) && (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className={feeHold ? "text-red-ink" : "text-muted-ink"}>
+              {student.feeHoldWaivedAt
+                ? `Results are shown despite overdue fees: turned on ${formatDate(student.feeHoldWaivedAt)}${student.feeHoldWaivedBy?.name ? ` by ${student.feeHoldWaivedBy.name}` : ""}.`
+                : `Published results are hidden from the student while ${formatMoney(account.summary.overduePence)} of fees is overdue.`}
+            </p>
+            <FeeHoldWaiverDialog
+              studentId={student.id}
+              name={student.fullName}
+              waived={student.feeHoldWaivedAt !== null}
+            />
+          </div>
+        )}
+        <StudentMarks marks={marks} feeHold={feeHold} />
       </section>
 
       <section aria-labelledby="history-heading" className="flex flex-col gap-3">

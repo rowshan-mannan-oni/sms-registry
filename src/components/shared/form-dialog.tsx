@@ -61,6 +61,8 @@ export function FormDialog({
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    // React events bubble through the portal: don't also submit a form the trigger sits in.
+    event.stopPropagation();
     setPending(true);
     const form = Object.fromEntries(new FormData(event.currentTarget));
     const response = await apiRequest(method, url, form);
