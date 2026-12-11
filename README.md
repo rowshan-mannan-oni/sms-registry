@@ -98,6 +98,15 @@ New and reset accounts get a temporary password, shown once, and must choose the
 
 Changing a published mark takes it back to unreleased until it's published again. Classifications are never stored; they're always worked out from the score.
 
+## Dashboard
+
+The staff dashboard lists what needs attention, for the signed-in role:
+
+- **Registry:** students with **overdue fees** (most days overdue first, with amount and days; withdrawn students stay on it) and students with **results withheld**, with the reasons.
+- **Academic:** **deadlines in the next 7 days** (with how many have handed in), work **awaiting marking** after the deadline, **marks not published**, and **late work** from the last 14 days.
+
+Every item links to the record or assessment it's about. Balances are worked out on every load, so a payment shows up at once.
+
 ## Future scope
 
 - **Email the sign-in instead of showing it.** Today Registry sees a temporary password once (after enrolling, creating an academic, or a reset) and hands it over. With an email service, an "Email sign-in link" button would send the student a one-time link (valid for a day, single use) to set their own password. The link is sent instead of the password itself, so no working password ever sits in an inbox. The same button would replace a forgotten password.
