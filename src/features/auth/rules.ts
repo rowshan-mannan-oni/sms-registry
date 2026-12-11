@@ -17,9 +17,22 @@ export function shouldRenew(expiresAt: Date, now: Date): boolean {
   return expiresAt.getTime() - now.getTime() < LIFETIME_MS / 2;
 }
 
+export type StaffRole = Exclude<Role, "STUDENT">;
+
+/** Registry and academic staff share the /staff area; what they can do differs. */
+export function isStaff(role: Role): role is StaffRole {
+  return role !== "STUDENT";
+}
+
+export const ROLE_LABEL: Record<Role, string> = {
+  REGISTRY: "Registry staff",
+  ACADEMIC: "Academic staff",
+  STUDENT: "Student",
+};
+
 /** Where each role lands after signing in. */
 export function homeFor(role: Role): string {
-  return role === "STAFF" ? "/staff" : "/student";
+  return isStaff(role) ? "/staff" : "/student";
 }
 
 const BASE = "http://internal.invalid";

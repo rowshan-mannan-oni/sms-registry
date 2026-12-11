@@ -427,7 +427,11 @@ function placeholderPdf(line1: string, line2: string): Uint8Array {
 
 // ─── Logins ──────────────────────────────────────────────────────────────────
 
-const staff = [{ name: "Sarah Mitchell", email: "registry@uni.example" }];
+// The first is the Registry officer who made every seeded status change and payment.
+const staff = [
+  { name: "Sarah Mitchell", email: "registry@uni.example", role: "REGISTRY" },
+  { name: "Dr Helen Carter", email: "academic@uni.example", role: "ACADEMIC" },
+] as const;
 
 // ─── Seeding ────────────────────────────────────────────────────────────────
 
@@ -461,7 +465,7 @@ async function main() {
       const staffIds: string[] = [];
       for (const s of staff) {
         const user = await tx.user.create({
-          data: { ...s, role: "STAFF", passwordHash: await hashPassword(DEMO_PASSWORD) },
+          data: { ...s, passwordHash: await hashPassword(DEMO_PASSWORD) },
         });
         staffIds.push(user.id);
       }

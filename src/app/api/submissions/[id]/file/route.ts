@@ -1,4 +1,5 @@
 import { getSubmissionFile } from "@/features/assessments/queries";
+import { isStaff } from "@/features/auth/rules";
 import { apiHandler } from "@/lib/api";
 import { NotFoundError } from "@/lib/errors";
 import { readStoredFile } from "@/lib/storage";
@@ -11,7 +12,7 @@ export const GET = apiHandler<{ id: string }>(
   "SIGNED_IN",
   async (_request, { params, session }) => {
     const file = await getSubmissionFile(params.id);
-    if (!file || (session.role !== "STAFF" && file.studentId !== session.studentId)) {
+    if (!file || (!isStaff(session.role) && file.studentId !== session.studentId)) {
       throw new NotFoundError("This file doesn't exist.");
     }
     const bytes = await readStoredFile(file.storageKey);

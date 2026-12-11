@@ -19,7 +19,8 @@ describe("session lifetime", () => {
 
 describe("homeFor", () => {
   it("sends each role to its own area", () => {
-    expect(homeFor("STAFF")).toBe("/staff");
+    expect(homeFor("REGISTRY")).toBe("/staff");
+    expect(homeFor("ACADEMIC")).toBe("/staff");
     expect(homeFor("STUDENT")).toBe("/student");
   });
 });

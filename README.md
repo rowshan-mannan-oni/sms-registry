@@ -48,7 +48,8 @@ Every account uses the password **`registry-demo`**.
 
 | Role    | Email                                                      | Notes                                       |
 | ------- | ---------------------------------------------------------- | ------------------------------------------- |
-| Staff   | `registry@uni.example`                                     | Registry officer: full access               |
+| Staff   | `registry@uni.example`                                     | Registry: students, fees; views assessments |
+| Staff   | `academic@uni.example`                                     | Academic: creates and closes assessments    |
 | Student | `oliver.bennett@uni.example`                               | Overdue fees, so results are withheld       |
 | Student | `amelia.clarke@uni.example`                                | Fully paid, results published               |
 | Student | any seeded student: `firstname.lastname@uni.example`       | The seed prints the full list               |

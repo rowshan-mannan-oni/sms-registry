@@ -5,6 +5,7 @@
 //   - anything unexpected is logged and returns a plain 500, never internal details
 
 import type { z } from "zod";
+import { isStaff } from "@/features/auth/rules";
 import { getSession, type Session } from "@/features/auth/session";
 import {
   AppError,
@@ -18,7 +19,14 @@ import {
   ValidationError,
 } from "./errors";
 
-type Access = "STAFF" | "STUDENT" | "SIGNED_IN";
+/** STAFF = Registry or Academic. */
+type Access = "REGISTRY" | "ACADEMIC" | "STAFF" | "STUDENT" | "SIGNED_IN";
+
+function allows(access: Access, session: Session): boolean {
+  if (access === "SIGNED_IN") return true;
+  if (access === "STAFF") return isStaff(session.role);
+  return session.role === access;
+}
 
 type Handler<P> = (
   request: Request,
@@ -30,7 +38,7 @@ export function apiHandler<P = Record<string, never>>(access: Access, handler: H
     try {
       const session = await getSession();
       if (!session) throw new UnauthorizedError();
-      if (access !== "SIGNED_IN" && session.role !== access) throw new ForbiddenError();
+      if (!allows(access, session)) throw new ForbiddenError();
 
       const result = await handler(request, { params: await context.params, session });
       return result instanceof Response ? result : Response.json({ data: result ?? null });

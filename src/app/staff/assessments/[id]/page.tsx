@@ -20,7 +20,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 export default async function AssessmentPage({ params }: Props) {
-  await requireStaff();
+  const { role } = await requireStaff();
   const assessment = await getAssessmentDetail((await params).id);
   if (!assessment) notFound();
 
@@ -28,6 +28,8 @@ export default async function AssessmentPage({ params }: Props) {
   const late = submissions.filter((s) => s.isLate).length;
   const status = ASSESSMENT_STATUS[assessment.status];
   const deadlinePassed = assessment.deadline < new Date();
+  // Student records are the Registry's; academics see names only.
+  const canOpen = role === "REGISTRY";
 
   return (
     <div className="flex flex-col gap-8">
@@ -50,7 +52,11 @@ export default async function AssessmentPage({ params }: Props) {
           },
           { label: "Status", value: <StatusBadge tone={status.tone}>{status.label}</StatusBadge> },
         ]}
-        actions={<AssessmentStatusDialog id={assessment.id} status={assessment.status} />}
+        actions={
+          role === "ACADEMIC" && (
+            <AssessmentStatusDialog id={assessment.id} status={assessment.status} />
+          )
+        }
       />
 
       <p className="tabular-nums">
@@ -72,12 +78,7 @@ export default async function AssessmentPage({ params }: Props) {
               return (
                 <li key={s.id} className="flex flex-wrap items-start justify-between gap-2 py-3">
                   <div className="min-w-0">
-                    <Link
-                      href={`/staff/students/${s.student.id}`}
-                      className="font-semibold underline-offset-4 hover:underline"
-                    >
-                      {s.student.fullName}
-                    </Link>
+                    <StudentName id={s.student.id} name={s.student.fullName} link={canOpen} />
                     <span className="text-muted-ink text-[14px] tabular-nums">
                       {" "}
                       {s.student.studentNumber}
@@ -115,12 +116,7 @@ export default async function AssessmentPage({ params }: Props) {
           <ul className="divide-border border-border divide-y border-y">
             {missing.map((m) => (
               <li key={m.id} className="py-2">
-                <Link
-                  href={`/staff/students/${m.id}`}
-                  className="font-semibold underline-offset-4 hover:underline"
-                >
-                  {m.fullName}
-                </Link>
+                <StudentName id={m.id} name={m.fullName} link={canOpen} />
                 <span className="text-muted-ink text-[14px] tabular-nums"> {m.studentNumber}</span>
               </li>
             ))}
@@ -132,5 +128,17 @@ export default async function AssessmentPage({ params }: Props) {
         </p>
       </section>
     </div>
+  );
+}
+
+function StudentName({ id, name, link }: { id: string; name: string; link: boolean }) {
+  if (!link) return <span className="font-semibold">{name}</span>;
+  return (
+    <Link
+      href={`/staff/students/${id}`}
+      className="font-semibold underline-offset-4 hover:underline"
+    >
+      {name}
+    </Link>
   );
 }

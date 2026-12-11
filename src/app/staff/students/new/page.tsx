@@ -8,7 +8,7 @@ import { todayInLondon } from "@/lib/dates";
 export const metadata: Metadata = { title: "Enrol student" };
 
 export default async function EnrolStudentPage() {
-  await requireStaff();
+  await requireStaff("REGISTRY");
   const programmes = await listProgrammes();
 
   return (

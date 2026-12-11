@@ -12,18 +12,22 @@ import { cn } from "@/lib/utils";
 export const metadata: Metadata = { title: "Assessments" };
 
 export default async function AssessmentsPage() {
-  await requireStaff();
+  const { role } = await requireStaff();
   const [assessments, modules] = await Promise.all([listAssessments(), listModules()]);
 
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-2xl font-bold">Assessments</h1>
-        <NewAssessmentDialog modules={modules} />
+        {role === "ACADEMIC" && <NewAssessmentDialog modules={modules} />}
       </div>
 
       {assessments.length === 0 ? (
-        <EmptyState title="No assessments yet">Create one to start collecting work.</EmptyState>
+        <EmptyState title="No assessments yet">
+          {role === "ACADEMIC"
+            ? "Create one to start collecting work."
+            : "Academic staff create them."}
+        </EmptyState>
       ) : (
         <ul className="divide-border border-border divide-y border-y">
           {assessments.map((a) => {

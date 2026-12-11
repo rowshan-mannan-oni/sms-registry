@@ -20,7 +20,7 @@ import { formatDate } from "@/lib/format";
 type Props = PageProps<"/staff/students/[id]">;
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  await requireStaff();
+  await requireStaff("REGISTRY");
   const student = await getStudentRecord((await params).id);
   return {
     title: student ? `${student.fullName} (${student.studentNumber})` : "Student not found",
@@ -28,7 +28,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 export default async function StudentRecordPage({ params }: Props) {
-  await requireStaff();
+  await requireStaff("REGISTRY");
   const { id } = await params;
   const [student, account] = await Promise.all([
     getStudentRecord(id),

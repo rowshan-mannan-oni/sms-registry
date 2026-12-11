@@ -7,6 +7,6 @@ import { apiHandler, created, parseBody } from "@/lib/api";
 export const GET = apiHandler("STAFF", async () => listAssessments());
 
 /** POST /api/assessments : create one. The deadline is UK time ("2027-01-15T12:00"). */
-export const POST = apiHandler("STAFF", async (request) =>
+export const POST = apiHandler("ACADEMIC", async (request) =>
   created(await createAssessment(await parseBody(request, assessmentSchema))),
 );
