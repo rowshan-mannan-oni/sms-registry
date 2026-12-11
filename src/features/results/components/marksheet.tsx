@@ -9,6 +9,7 @@ import { apiRequest, type ApiError } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 import { CLASSIFICATION_LABEL, MARK_STATUS } from "../display";
 import { classify, isValidScore, type MarkStatus } from "../rules";
+import { PublishMarksDialog } from "./release-dialogs";
 
 export type MarksheetRow = {
   id: string;
@@ -20,7 +21,13 @@ export type MarksheetRow = {
   mark: { score: number; status: MarkStatus } | null;
 };
 
-type Props = { assessmentId: string; rows: MarksheetRow[]; editable: boolean };
+type Props = {
+  assessmentId: string;
+  rows: MarksheetRow[];
+  editable: boolean;
+  /** When the page was rendered, for publishing: a mark changed after it is refused. */
+  seenAt: string;
+};
 
 const original = (row: MarksheetRow) => (row.mark ? String(row.mark.score) : "");
 const asScore = (value: string) => (value.trim() === "" ? null : Number(value));
@@ -30,7 +37,7 @@ const asScore = (value: string) => (value.trim() === "" ? null : Number(value));
  * sends only changed rows, all or nothing; the server reports problems per student.
  * Phones scroll the grid sideways inside its frame, with the student column pinned.
  */
-export function Marksheet({ assessmentId, rows, editable }: Props) {
+export function Marksheet({ assessmentId, rows, editable, seenAt }: Props) {
   const router = useRouter();
   const [values, setValues] = useState(() => new Map(rows.map((r) => [r.id, original(r)])));
   const [error, setError] = useState<ApiError | null>(null);
@@ -39,6 +46,7 @@ export function Marksheet({ assessmentId, rows, editable }: Props) {
 
   const valueOf = (row: MarksheetRow) => values.get(row.id) ?? original(row);
   const changed = rows.filter((r) => valueOf(r).trim() !== original(r));
+  const unreleased = rows.filter((r) => r.mark?.status === "DRAFT").length;
   // Checked here only to show it next to the cell before saving; the server decides.
   const localError = (row: MarksheetRow) => {
     const score = asScore(valueOf(row));
@@ -62,7 +70,7 @@ export function Marksheet({ assessmentId, rows, editable }: Props) {
     setNotice(
       `Saved ${saved === 1 ? "1 mark" : `${saved} marks`}.` +
         (backToDraft > 0
-          ? ` ${backToDraft === 1 ? "1 released mark is" : `${backToDraft} released marks are`} no longer released: the Registry must publish ${backToDraft === 1 ? "it" : "them"} again.`
+          ? ` ${backToDraft === 1 ? "1 published mark is" : `${backToDraft} published marks are`} hidden from students again until you publish.`
           : ""),
     );
     router.refresh();
@@ -127,7 +135,7 @@ export function Marksheet({ assessmentId, rows, editable }: Props) {
                     )}
                   </td>
                   <td className="px-3 py-2">
-                    {editable ? (
+                    {editable && row.mark?.status !== "WITHHELD" ? (
                       <>
                         <Input
                           id={inputId}
@@ -183,9 +191,12 @@ export function Marksheet({ assessmentId, rows, editable }: Props) {
                 ? `Save ${changed.length === 1 ? "1 mark" : `${changed.length} marks`}`
                 : "Save marks"}
           </Button>
+          {changed.length === 0 && unreleased > 0 && (
+            <PublishMarksDialog assessmentId={assessmentId} count={unreleased} seenAt={seenAt} />
+          )}
           <p className="text-muted-ink text-[14px]">
-            Marks stay unreleased until the Registry publishes them. Changing a released mark hides
-            it from the student until it’s published again.
+            Saved marks stay unreleased until you publish them. Withheld marks are locked until the
+            Registry lifts the withhold.
           </p>
         </div>
       )}

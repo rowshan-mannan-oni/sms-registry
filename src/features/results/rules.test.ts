@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classify, isValidScore, planMarkChange, RELEASE_FROM } from "./rules";
+import { classify, feeHoldApplies, isValidScore, planMarkChange } from "./rules";
 
 describe("classify", () => {
   it.each([
@@ -49,24 +49,40 @@ describe("planMarkChange", () => {
 
   it("leaves an unchanged score alone, so a released mark stays released", () => {
     expect(planMarkChange(published, 55)).toEqual({ kind: "none" });
+    expect(planMarkChange(withheld, 55)).toEqual({ kind: "none" });
   });
 
-  it("returns a changed released mark to draft", () => {
-    expect(planMarkChange(published, 58)).toEqual({ kind: "update", score: 58, wasReleased: true });
-    expect(planMarkChange(withheld, 40)).toEqual({ kind: "update", score: 40, wasReleased: true });
-    expect(planMarkChange(draft, 60)).toEqual({ kind: "update", score: 60, wasReleased: false });
+  it("returns a changed published mark to draft", () => {
+    expect(planMarkChange(published, 58)).toEqual({
+      kind: "update",
+      score: 58,
+      wasPublished: true,
+    });
+    expect(planMarkChange(draft, 60)).toEqual({ kind: "update", score: 60, wasPublished: false });
   });
 
-  it("removes a draft, but never a released mark", () => {
+  it("removes a draft, but never a published mark", () => {
     expect(planMarkChange(draft, null)).toEqual({ kind: "delete" });
     expect(planMarkChange(published, null).kind).toBe("refuse");
-    expect(planMarkChange(withheld, null).kind).toBe("refuse");
+  });
+
+  it("refuses to change or remove a withheld mark: the Registry lifts it first", () => {
+    expect(planMarkChange(withheld, 40)).toMatchObject({
+      kind: "refuse",
+      reason: expect.stringMatching(/withheld/),
+    });
+    expect(planMarkChange(withheld, null)).toMatchObject({
+      kind: "refuse",
+      reason: expect.stringMatching(/withheld/),
+    });
   });
 });
 
-describe("RELEASE_FROM", () => {
-  it("publishing lifts a withhold; withholding covers published marks", () => {
-    expect(RELEASE_FROM.PUBLISHED).toEqual(["DRAFT", "WITHHELD"]);
-    expect(RELEASE_FROM.WITHHELD).toEqual(["DRAFT", "PUBLISHED"]);
+describe("feeHoldApplies", () => {
+  it("hides results only while fees are overdue and nobody has waived it", () => {
+    expect(feeHoldApplies(true, null)).toBe(true);
+    expect(feeHoldApplies(true, new Date())).toBe(false);
+    expect(feeHoldApplies(false, null)).toBe(false);
+    expect(feeHoldApplies(false, new Date())).toBe(false);
   });
 });

@@ -9,8 +9,8 @@ export const GET = apiHandler<{ id: string }>("REGISTRY", async (_request, { par
 );
 
 /**
- * POST /api/students/:id/results : publish or withhold the student's results,
- * `{ decision: "PUBLISHED" | "WITHHELD", reason?, note?, seenAt }`.
+ * POST /api/students/:id/results : withhold the student's results or lift the withhold,
+ * `{ decision: "WITHHELD" | "LIFT", reason?, note?, seenAt }`.
  */
 export const POST = apiHandler<{ id: string }>("REGISTRY", async (request, { params, session }) =>
   releaseResults(params.id, await parseBody(request, releaseSchema), session.userId),

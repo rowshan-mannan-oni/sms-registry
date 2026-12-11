@@ -22,15 +22,16 @@ export type MarkChange =
   | { kind: "none" }
   | { kind: "create"; score: number }
   /** A changed score is a new, unchecked result: back to DRAFT, decision cleared. */
-  | { kind: "update"; score: number; wasReleased: boolean }
+  | { kind: "update"; score: number; wasPublished: boolean }
   | { kind: "delete" }
   | { kind: "refuse"; reason: string };
 
 /**
  * `score` is the cell's value: a whole number 0–100, or null for an empty cell.
  * A student who has seen a mark never has it silently changed or removed: editing a
- * published or withheld mark returns it to DRAFT for the Registry to release again, and
- * it can't be emptied (enter the corrected score instead).
+ * published mark returns it to DRAFT for the academic to publish again, and it can't be
+ * emptied (enter the corrected score instead). A withheld mark is the Registry's
+ * decision, so it can't be changed until they lift the withhold.
  */
 export function planMarkChange(
   existing: { score: number; status: MarkStatus } | null,
@@ -40,23 +41,32 @@ export function planMarkChange(
     return { kind: "refuse", reason: `Enter a whole number from ${MIN_SCORE} to ${MAX_SCORE}.` };
   }
   if (!existing) return score === null ? { kind: "none" } : { kind: "create", score };
+  if (score === existing.score) return { kind: "none" };
+  if (existing.status === "WITHHELD") {
+    return {
+      kind: "refuse",
+      reason: "The Registry has withheld this mark. Ask them to lift the withhold first.",
+    };
+  }
   if (score === null) {
     return existing.status === "DRAFT"
       ? { kind: "delete" }
       : {
           kind: "refuse",
-          reason: "This mark has been released, so it can't be removed. Enter the corrected score.",
+          reason:
+            "This mark has been published, so it can't be removed. Enter the corrected score.",
         };
   }
-  if (score === existing.score) return { kind: "none" };
-  return { kind: "update", score, wasReleased: existing.status !== "DRAFT" };
+  return { kind: "update", score, wasPublished: existing.status === "PUBLISHED" };
 }
 
+/** The Registry can withhold marks before or after the academic publishes them. */
+export const WITHHOLD_FROM: readonly MarkStatus[] = ["DRAFT", "PUBLISHED"];
+
 /**
- * Per student, the brief's "publish or withhold". Publishing releases drafts and lifts a
- * withhold; withholding covers drafts and what's already published.
+ * Published results are hidden from a student with overdue fees, unless the Registry
+ * has waived that for them. Worked out on every read, so paying shows them at once.
  */
-export const RELEASE_FROM: Record<"PUBLISHED" | "WITHHELD", readonly MarkStatus[]> = {
-  PUBLISHED: ["DRAFT", "WITHHELD"],
-  WITHHELD: ["DRAFT", "PUBLISHED"],
-};
+export function feeHoldApplies(isOverdue: boolean, waivedAt: Date | null): boolean {
+  return isOverdue && waivedAt === null;
+}

@@ -5,8 +5,11 @@ import { CLASSIFICATION_LABEL, MARK_STATUS, WITHHOLD_REASON } from "../display";
 import type { StudentMark } from "../queries";
 import { classify } from "../rules";
 
-/** The Registry's view of a student's marks: score, class, status and who did what. */
-export function StudentMarks({ marks }: { marks: StudentMark[] }) {
+/**
+ * The Registry's view of a student's marks: score, class, status and who did what.
+ * `feeHold`: published marks are hidden from the student because fees are overdue.
+ */
+export function StudentMarks({ marks, feeHold }: { marks: StudentMark[]; feeHold: boolean }) {
   if (marks.length === 0) return <EmptyState title="No marks yet" />;
 
   return (
@@ -26,10 +29,13 @@ export function StudentMarks({ marks }: { marks: StudentMark[] }) {
               <p className="text-muted-ink text-[14px]">
                 {m.enteredBy?.name && `Marked by ${m.enteredBy.name}. `}
                 {m.status === "PUBLISHED" &&
-                  `Published ${formatDate(m.updatedAt)}${m.decidedBy?.name ? ` by ${m.decidedBy.name}` : ""}.`}
+                  `Published ${formatDate(m.publishedAt!)}${m.decidedBy?.name ? ` by ${m.decidedBy.name}` : ""}.`}
                 {m.status === "WITHHELD" &&
-                  `Withheld ${formatDate(m.updatedAt)}${m.decidedBy?.name ? ` by ${m.decidedBy.name}` : ""}: ${WITHHOLD_REASON[m.withheldReason!]}${m.withheldNote ? `, “${m.withheldNote}”` : ""}.`}
+                  `Withheld ${formatDate(m.updatedAt)}${m.decidedBy?.name ? ` by ${m.decidedBy.name}` : ""}${m.publishedAt ? "" : ", before publishing"}: ${WITHHOLD_REASON[m.withheldReason!]}${m.withheldNote ? `, “${m.withheldNote}”` : ""}.`}
               </p>
+              {feeHold && m.status === "PUBLISHED" && (
+                <p className="text-red-ink text-[14px]">Hidden from the student: fees overdue.</p>
+              )}
             </div>
             <div className="flex items-center gap-3">
               <p className="tabular-nums">

@@ -1,10 +1,13 @@
-// Use cases for marks: academics save a marksheet, the Registry publishes or withholds
-// a student's results.
+// Use cases for marks: academics save and publish a marksheet; the Registry withholds a
+// student's results, or shows them despite overdue fees.
 
 import { db } from "@/lib/db";
 import { ConflictError, NotFoundError, RuleError, ValidationError } from "@/lib/errors";
-import { planMarkChange, RELEASE_FROM, type MarkChange } from "./rules";
+import { planMarkChange, WITHHOLD_FROM, type MarkChange } from "./rules";
 import type { MarksheetInput, ReleaseInput } from "./schemas";
+
+const MARK_CHANGED =
+  "A mark has changed since you opened this page. Reload to see the latest marks.";
 
 /** A changed score is a new result: it loses any earlier release decision. */
 const BACK_TO_DRAFT = {
@@ -18,8 +21,8 @@ const BACK_TO_DRAFT = {
 /**
  * Saves every changed cell of one assessment's marksheet, all or nothing. Errors are
  * reported per student (the field is the student id), and nothing is written if any
- * row is refused. Returns how many released marks went back to draft, so the academic
- * knows the Registry must release them again.
+ * row is refused. Returns how many published marks went back to draft, so the academic
+ * knows to publish them again.
  * shortcut: two academics saving the same cell at once means the last save wins.
  */
 export async function saveMarks(assessmentId: string, input: MarksheetInput, enteredById: string) {
@@ -80,55 +83,107 @@ export async function saveMarks(assessmentId: string, input: MarksheetInput, ent
   );
   return {
     saved: changes.length,
-    backToDraft: changes.filter((c) => c.change.kind === "update" && c.change.wasReleased).length,
+    backToDraft: changes.filter((c) => c.change.kind === "update" && c.change.wasPublished).length,
   };
 }
 
 /**
- * Publishes or withholds all of one student's results that the decision applies to.
- * The officer decides on what they saw: if any of those marks changed after `seenAt`
- * (an academic re-marked it), nothing is released and they're asked to reload.
+ * Publishes an assessment's unreleased marks. Students with overdue fees still don't see
+ * them (`feeHoldApplies`); withheld marks stay withheld. The academic publishes what they
+ * saw: if a mark changed after `seenAt`, nothing is published and they're asked to reload.
+ */
+export async function publishMarks(assessmentId: string, seenAt: Date, decidedById: string) {
+  const assessment = await db.assessment.findUnique({
+    where: { id: assessmentId },
+    select: { status: true },
+  });
+  if (!assessment) throw new NotFoundError("This assessment doesn't exist.");
+  if (assessment.status === "DRAFT") {
+    throw new RuleError("Publish the assessment before entering marks.");
+  }
+  const now = new Date();
+
+  return db.$transaction(async (tx) => {
+    const eligible = await tx.mark.count({ where: { assessmentId, status: "DRAFT" } });
+    if (eligible === 0) throw new RuleError("There are no unreleased marks to publish.");
+    const { count } = await tx.mark.updateMany({
+      where: { assessmentId, status: "DRAFT", updatedAt: { lte: seenAt } },
+      data: { status: "PUBLISHED", publishedAt: now, decidedById },
+    });
+    // Throwing inside the transaction undoes the partial publish.
+    if (count !== eligible) throw new ConflictError(MARK_CHANGED);
+    return { published: count };
+  });
+}
+
+/**
+ * The Registry withholds all of a student's unwithheld marks, published or not, or lifts
+ * the withhold: a mark the academic had published is published again, the rest go back to
+ * unreleased. Refused (409) if any of those marks changed after `seenAt`.
  */
 export async function releaseResults(studentId: string, input: ReleaseInput, decidedById: string) {
   const student = await db.student.count({ where: { id: studentId } });
   if (!student) throw new NotFoundError("This student doesn't exist.");
-  const from = RELEASE_FROM[input.decision];
-  const now = new Date();
+  const from = input.decision === "LIFT" ? (["WITHHELD"] as const) : WITHHOLD_FROM;
+  const where = { studentId, status: { in: [...from] }, updatedAt: { lte: input.seenAt } };
 
   return db.$transaction(async (tx) => {
     const eligible = await tx.mark.count({ where: { studentId, status: { in: [...from] } } });
     if (eligible === 0) {
       throw new RuleError(
-        input.decision === "PUBLISHED"
-          ? "There are no unreleased or withheld results to publish."
+        input.decision === "LIFT"
+          ? "There are no withheld results."
           : "There are no results to withhold.",
       );
     }
-    const { count } = await tx.mark.updateMany({
-      where: { studentId, status: { in: [...from] }, updatedAt: { lte: input.seenAt } },
-      data:
-        input.decision === "PUBLISHED"
-          ? {
-              status: "PUBLISHED",
-              publishedAt: now,
-              withheldReason: null,
-              withheldNote: null,
-              decidedById,
-            }
-          : {
-              status: "WITHHELD",
-              publishedAt: null,
-              withheldReason: input.reason,
-              withheldNote: input.note ?? null,
-              decidedById,
-            },
-    });
-    // Throwing inside the transaction undoes the partial release.
-    if (count !== eligible) {
-      throw new ConflictError(
-        "A mark has changed since you opened this page. Reload to see the latest marks.",
-      );
+    let count: number;
+    if (input.decision === "WITHHELD") {
+      // publishedAt is kept, so lifting knows whether the academic had published it.
+      ({ count } = await tx.mark.updateMany({
+        where,
+        data: {
+          status: "WITHHELD",
+          withheldReason: input.reason,
+          withheldNote: input.note ?? null,
+          decidedById,
+        },
+      }));
+    } else {
+      const lifted = { withheldReason: null, withheldNote: null };
+      const published = await tx.mark.updateMany({
+        where: { ...where, publishedAt: { not: null } },
+        data: { ...lifted, status: "PUBLISHED", decidedById },
+      });
+      const unreleased = await tx.mark.updateMany({
+        where: { ...where, publishedAt: null },
+        data: { ...lifted, status: "DRAFT", decidedById: null },
+      });
+      count = published.count + unreleased.count;
     }
+    if (count !== eligible) throw new ConflictError(MARK_CHANGED);
     return { decision: input.decision, count };
   });
+}
+
+/**
+ * Shows a student's published results despite overdue fees (`waived`), or hides them
+ * again. Only changes from the state the officer saw, so a double click gets a 409.
+ */
+export async function setFeeHoldWaiver(studentId: string, waived: boolean, staffUserId: string) {
+  const { count } = await db.student.updateMany({
+    where: { id: studentId, feeHoldWaivedAt: waived ? null : { not: null } },
+    data: waived
+      ? { feeHoldWaivedAt: new Date(), feeHoldWaivedById: staffUserId }
+      : { feeHoldWaivedAt: null, feeHoldWaivedById: null },
+  });
+  if (count === 0) {
+    const exists = await db.student.count({ where: { id: studentId } });
+    if (!exists) throw new NotFoundError("This student doesn't exist.");
+    throw new ConflictError(
+      waived
+        ? "Results are already shown despite overdue fees."
+        : "Results are already hidden while fees are overdue.",
+    );
+  }
+  return { waived };
 }

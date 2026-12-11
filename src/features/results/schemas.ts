@@ -23,17 +23,23 @@ export const marksheetSchema = z.object({
 
 export type MarksheetInput = z.infer<typeof marksheetSchema>;
 
-/** When the page was loaded: a mark changed after this means the officer didn't see it. */
+/** When the page was loaded: a mark changed after this means the user didn't see it. */
 const seenAt = z.coerce.date({ error: "Reload the page and try again." });
 
-/** Per student: publish everything, or withhold with a reason (and a note for "Other"). */
+/** An academic publishes an assessment's unreleased marks. */
+export const publishMarksSchema = z.object({ seenAt });
+
+/**
+ * The Registry, per student: withhold with a reason (and a note for "Other"), or lift
+ * the withhold. Overdue fees aren't a reason here: they hide results automatically.
+ */
 export const releaseSchema = z.discriminatedUnion("decision", [
-  z.object({ decision: z.literal("PUBLISHED"), seenAt }),
+  z.object({ decision: z.literal("LIFT"), seenAt }),
   z
     .object({
       decision: z.literal("WITHHELD"),
       seenAt,
-      reason: z.enum(WithholdReason, { error: "Choose a reason." }),
+      reason: z.enum(WithholdReason).exclude(["OUTSTANDING_FEES"], { error: "Choose a reason." }),
       note: z
         .string()
         .trim()
@@ -48,3 +54,6 @@ export const releaseSchema = z.discriminatedUnion("decision", [
 ]);
 
 export type ReleaseInput = z.infer<typeof releaseSchema>;
+
+/** Show (true) or hide again (false) a student's results while their fees are overdue. */
+export const feeHoldWaiverSchema = z.object({ waived: z.union([z.boolean(), z.stringbool()]) });

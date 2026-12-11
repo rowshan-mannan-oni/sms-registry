@@ -6,12 +6,13 @@ import { StatusBadge } from "@/components/shared/status-badge";
 import { ResetPasswordDialog } from "@/features/accounts/components/account-dialogs";
 import { requireStaff } from "@/features/auth/guards";
 import {
-  PublishResultsDialog,
+  FeeHoldWaiverDialog,
+  LiftWithholdDialog,
   WithholdResultsDialog,
 } from "@/features/results/components/release-dialogs";
 import { StudentMarks } from "@/features/results/components/student-marks";
 import { getStudentMarks } from "@/features/results/queries";
-import { RELEASE_FROM } from "@/features/results/rules";
+import { feeHoldApplies, WITHHOLD_FROM } from "@/features/results/rules";
 import { AddChargeDialog } from "@/features/fees/components/add-charge-dialog";
 import { FeeAccount } from "@/features/fees/components/fee-account";
 import { RecordPaymentDialog } from "@/features/fees/components/record-payment-dialog";
@@ -50,6 +51,9 @@ export default async function StudentRecordPage({ params }: Props) {
   const today = todayInLondon();
   const status = ENROLMENT_STATUS[student.status];
   const nextStatuses = allowedNextStatuses(student.status);
+  const feeHold = feeHoldApplies(account.summary.isOverdue, student.feeHoldWaivedAt);
+  const withholdable = marks.filter((m) => WITHHOLD_FROM.includes(m.status)).length;
+  const withheld = marks.filter((m) => m.status === "WITHHELD").length;
 
   return (
     <div className="flex flex-col gap-8">
@@ -140,27 +144,39 @@ export default async function StudentRecordPage({ params }: Props) {
             Results
           </h2>
           <div className="flex flex-wrap gap-2">
-            {(["PUBLISHED", "WITHHELD"] as const).map((decision) => {
-              const count = marks.filter((m) => RELEASE_FROM[decision].includes(m.status)).length;
-              if (count === 0) return null;
-              const Dialog =
-                decision === "PUBLISHED" ? PublishResultsDialog : WithholdResultsDialog;
-              return (
-                <Dialog
-                  key={decision}
-                  studentId={student.id}
-                  name={student.fullName}
-                  count={count}
-                  overdue={
-                    account.summary.isOverdue ? formatMoney(account.summary.overduePence) : null
-                  }
-                  seenAt={seenAt}
-                />
-              );
-            })}
+            {withholdable > 0 && (
+              <WithholdResultsDialog
+                studentId={student.id}
+                name={student.fullName}
+                count={withholdable}
+                seenAt={seenAt}
+              />
+            )}
+            {withheld > 0 && (
+              <LiftWithholdDialog
+                studentId={student.id}
+                name={student.fullName}
+                count={withheld}
+                seenAt={seenAt}
+              />
+            )}
           </div>
         </div>
-        <StudentMarks marks={marks} />
+        {(account.summary.isOverdue || student.feeHoldWaivedAt) && (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className={feeHold ? "text-red-ink" : "text-muted-ink"}>
+              {student.feeHoldWaivedAt
+                ? `Results are shown despite overdue fees: turned on ${formatDate(student.feeHoldWaivedAt)}${student.feeHoldWaivedBy?.name ? ` by ${student.feeHoldWaivedBy.name}` : ""}.`
+                : `Published results are hidden from the student while ${formatMoney(account.summary.overduePence)} of fees is overdue.`}
+            </p>
+            <FeeHoldWaiverDialog
+              studentId={student.id}
+              name={student.fullName}
+              waived={student.feeHoldWaivedAt !== null}
+            />
+          </div>
+        )}
+        <StudentMarks marks={marks} feeHold={feeHold} />
       </section>
 
       <section aria-labelledby="history-heading" className="flex flex-col gap-3">

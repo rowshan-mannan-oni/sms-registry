@@ -34,6 +34,8 @@ export default async function AssessmentPage({ params, searchParams }: Props) {
   const requested = (await searchParams).tab;
   const tab = requested === "work" || requested === "marks" ? requested : "brief";
   const academic = role === "ACADEMIC";
+  // Taken before reading the marks: publishing refuses any mark changed after it (409).
+  const seenAt = new Date().toISOString();
   const marksheet =
     tab === "marks" && assessment.status !== "DRAFT"
       ? (await getMarksheet(assessment.id))?.map((row) => ({
@@ -234,7 +236,12 @@ export default async function AssessmentPage({ params, searchParams }: Props) {
       ) : assessment.status === "DRAFT" ? (
         <p className="text-muted-ink">Publish the assessment before entering marks.</p>
       ) : (
-        <Marksheet assessmentId={assessment.id} editable={academic} rows={marksheet ?? []} />
+        <Marksheet
+          assessmentId={assessment.id}
+          editable={academic}
+          rows={marksheet ?? []}
+          seenAt={seenAt}
+        />
       )}
     </div>
   );

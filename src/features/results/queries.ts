@@ -1,6 +1,8 @@
 // Read-only queries for marks and results.
 
+import { getStudentAccount } from "@/features/fees/queries";
 import { db } from "@/lib/db";
+import { feeHoldApplies } from "./rules";
 
 /**
  * One assessment's marksheet: everyone expected to submit (enrolled on the programme
@@ -59,6 +61,7 @@ export function getStudentMarks(studentId: string) {
       status: true,
       withheldReason: true,
       withheldNote: true,
+      publishedAt: true,
       updatedAt: true,
       enteredBy: { select: { name: true } },
       decidedBy: { select: { name: true } },
@@ -72,11 +75,14 @@ export function getStudentMarks(studentId: string) {
 export type StudentMark = Awaited<ReturnType<typeof getStudentMarks>>[number];
 
 /**
- * What a student may see: published marks only. Withheld marks are only counted, so
- * the page can say "contact the Registry" without the reason; drafts aren't mentioned.
+ * What a student may see: published marks, unless their fees are overdue and the Registry
+ * hasn't waived that. Anything they can't see is only counted, so the page can say
+ * "contact the Registry" without the reason; drafts aren't mentioned.
  */
 export async function getMyResults(studentId: string) {
-  const [published, withheld] = await Promise.all([
+  const [student, account, published, withheld] = await Promise.all([
+    db.student.findUnique({ where: { id: studentId }, select: { feeHoldWaivedAt: true } }),
+    getStudentAccount(studentId, { includeVoided: false }),
     db.mark.findMany({
       where: { studentId, status: "PUBLISHED" },
       orderBy: [{ assessment: { deadline: "asc" } }],
@@ -91,5 +97,8 @@ export async function getMyResults(studentId: string) {
     }),
     db.mark.count({ where: { studentId, status: "WITHHELD" } }),
   ]);
+  if (feeHoldApplies(account.summary.isOverdue, student?.feeHoldWaivedAt ?? null)) {
+    return { published: [], withheld: withheld + published.length };
+  }
   return { published, withheld };
 }

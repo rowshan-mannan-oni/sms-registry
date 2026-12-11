@@ -110,6 +110,7 @@ model User {
   voids          Payment[]      @relation("PaymentVoidedBy")
   marksEntered   Mark[]         @relation("MarkEnteredBy")
   marksDecided   Mark[]         @relation("MarkDecidedBy")
+  feeHoldWaivers Student[]      @relation("FeeHoldWaivedBy")
 }
 
 enum AccountAction {
@@ -180,28 +181,33 @@ model Module {
 // ─── Students ───────────────────────────────────────────────────────────────
 
 model Student {
-  id            String          @id @default(cuid())
+  id                String          @id @default(cuid())
   /// e.g. SMS-2026-0001. The year is the intake year and never changes.
-  studentNumber String          @unique
-  fullName      String
+  studentNumber     String          @unique
+  fullName          String
   /// Stored lowercased, so uniqueness is case-insensitive.
-  email         String          @unique
-  dateOfBirth   DateTime        @db.Date
-  programmeId   String
+  email             String          @unique
+  dateOfBirth       DateTime        @db.Date
+  programmeId       String
   /// Current academic session, e.g. "2026/27".
-  academicYear  String
-  feeStatus     FeeStatus
-  status        EnrolmentStatus @default(ENROLLED)
-  createdAt     DateTime        @default(now()) @db.Timestamptz(3)
-  updatedAt     DateTime        @updatedAt @db.Timestamptz(3)
+  academicYear      String
+  feeStatus         FeeStatus
+  status            EnrolmentStatus @default(ENROLLED)
+  createdAt         DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime        @updatedAt @db.Timestamptz(3)
+  /// Published results are hidden from a student with overdue fees, unless the Registry
+  /// turns this on for them: when, and by whom. Both set or both null.
+  feeHoldWaivedAt   DateTime?       @db.Timestamptz(3)
+  feeHoldWaivedById String?
 
-  programme     Programme      @relation(fields: [programmeId], references: [id])
-  statusChanges StatusChange[]
-  feeCharges    FeeCharge[]
-  payments      Payment[]
-  submissions   Submission[]
-  marks         Mark[]
-  user          User?
+  programme       Programme      @relation(fields: [programmeId], references: [id])
+  statusChanges   StatusChange[]
+  feeCharges      FeeCharge[]
+  payments        Payment[]
+  submissions     Submission[]
+  marks           Mark[]
+  user            User?
+  feeHoldWaivedBy User?          @relation("FeeHoldWaivedBy", fields: [feeHoldWaivedById], references: [id], onDelete: Restrict)
 
   @@index([programmeId])
   @@index([status])
@@ -352,11 +358,12 @@ model Mark {
   publishedAt    DateTime?       @db.Timestamptz(3)
   createdAt      DateTime        @default(now()) @db.Timestamptz(3)
   /// A score change always returns the mark to DRAFT, so for a published or withheld
-  /// mark this is when the Registry decided.
+  /// mark this is when it was published or withheld.
   updatedAt      DateTime        @updatedAt @db.Timestamptz(3)
   /// The academic who last set the score.
   enteredById    String?
-  /// The Registry officer who published or withheld it. Null while it's a draft.
+  /// Who made the last release decision: the academic who published it, or the Registry
+  /// officer who withheld it or lifted the withhold. Null while it's a draft.
   decidedById    String?
 
   student    Student    @relation(fields: [studentId], references: [id])
