@@ -11,7 +11,13 @@ import type { ChangePasswordInput, StaffAccountInput } from "@/features/auth/sch
 import type { Session } from "@/features/auth/session";
 import type { Role } from "@/generated/prisma/enums";
 import { db } from "@/lib/db";
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "@/lib/errors";
+import {
+  ConflictError,
+  ForbiddenError,
+  NotFoundError,
+  RuleError,
+  ValidationError,
+} from "@/lib/errors";
 
 export const SETUP = "SETUP" as const;
 export type Actor = Pick<Session, "userId" | "role"> | typeof SETUP;
@@ -138,4 +144,28 @@ export async function changeOwnPassword(
     }),
   ]);
   return { changed: true };
+}
+
+/**
+ * Sets the modules an academic teaches (the whole set): they see and work on only those
+ * modules' assessments. Each assignment records who made it and when.
+ * shortcut: two officers saving at once means the last save wins, and removing a module
+ * keeps no history; add an event per change if that's ever needed.
+ */
+export async function setTutorModules(userId: string, moduleIds: string[], assignedById: string) {
+  const user = await db.user.findUnique({ where: { id: userId }, select: { role: true } });
+  if (!user) throw new NotFoundError("This account doesn't exist.");
+  if (user.role !== "ACADEMIC") throw new RuleError("Only academic staff teach modules.");
+  const known = await db.module.count({ where: { id: { in: moduleIds } } });
+  if (known !== moduleIds.length) {
+    throw new ValidationError({ moduleIds: ["Choose modules from the list."] });
+  }
+  await db.$transaction([
+    db.moduleTutor.deleteMany({ where: { userId, moduleId: { notIn: moduleIds } } }),
+    db.moduleTutor.createMany({
+      data: moduleIds.map((moduleId) => ({ moduleId, userId, assignedById })),
+      skipDuplicates: true,
+    }),
+  ]);
+  return { moduleIds };
 }

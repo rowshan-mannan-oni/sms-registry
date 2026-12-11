@@ -5,6 +5,7 @@
 // programme runs the same assessment in several sessions.
 
 import { addDays } from "@/lib/dates";
+import { tutorScope, type StaffViewer } from "./access";
 import { db } from "@/lib/db";
 
 const assessmentSummary = {
@@ -26,11 +27,11 @@ const attachmentSummary = {
 
 /**
  * Staff list: drafts, then open (nearest deadline first), then closed (most recent
- * first), with counts.
+ * first), with counts. Academics see only their modules.
  */
-export async function listAssessments() {
+export async function listAssessments(staff: StaffViewer) {
   const [assessments, submissions] = await Promise.all([
-    db.assessment.findMany({ select: assessmentSummary }),
+    db.assessment.findMany({ where: tutorScope(staff), select: assessmentSummary }),
     db.submission.groupBy({ by: ["assessmentId", "isLate"], _count: { _all: true } }),
   ]);
   const counts = (id: string, isLate: boolean) =>
@@ -47,10 +48,13 @@ export async function listAssessments() {
 
 export type AssessmentListItem = Awaited<ReturnType<typeof listAssessments>>[number];
 
-/** One assessment for staff: every submission, and enrolled students who haven't submitted. */
-export async function getAssessmentDetail(assessmentId: string) {
-  const assessment = await db.assessment.findUnique({
-    where: { id: assessmentId },
+/**
+ * One assessment for staff: every submission, and enrolled students who haven't submitted.
+ * Null if it doesn't exist or isn't on one of the academic's modules.
+ */
+export async function getAssessmentDetail(assessmentId: string, staff: StaffViewer) {
+  const assessment = await db.assessment.findFirst({
+    where: { id: assessmentId, ...tutorScope(staff) },
     select: {
       ...assessmentSummary,
       moduleId: true,
@@ -167,16 +171,16 @@ export async function getStudentAssessment(studentId: string, assessmentId: stri
 }
 
 /**
- * A brief file, if this user may download it: any member of staff, or a student who can
- * see the assessment. Null otherwise, so the route answers 404 either way.
+ * A brief file, if this user may download it: staff who can see the assessment, or a
+ * student who can. Null otherwise, so the route answers 404 either way.
  */
 export async function getAttachmentFile(
   attachmentId: string,
-  viewer: { staff: true } | { studentId: string },
+  viewer: { staff: StaffViewer } | { studentId: string },
 ) {
   const where =
     "staff" in viewer
-      ? { id: attachmentId }
+      ? { id: attachmentId, assessment: tutorScope(viewer.staff) }
       : {
           id: attachmentId,
           assessment: visibleTo(await studentScope(viewer.studentId)),
@@ -187,26 +191,30 @@ export async function getAttachmentFile(
   });
 }
 
-/** For downloads. Ownership is checked by the caller. */
-export function getSubmissionFile(submissionId: string) {
-  return db.submission.findUnique({
-    where: { id: submissionId },
+/**
+ * For downloads. A student's ownership is checked by the caller; staff pass themselves,
+ * so an academic gets null for work outside their modules.
+ */
+export function getSubmissionFile(submissionId: string, staff?: StaffViewer) {
+  return db.submission.findFirst({
+    where: { id: submissionId, ...(staff && { assessment: tutorScope(staff) }) },
     select: { studentId: true, fileName: true, mimeType: true, storageKey: true },
   });
 }
 
-/** Modules for the new-assessment form. */
-export function listModules() {
+/** Modules for the assessment forms: an academic's own, or all for the Registry. */
+export function listModules(staff: StaffViewer) {
   return db.module.findMany({
+    where: staff.role === "REGISTRY" ? {} : { tutors: { some: { userId: staff.userId } } },
     orderBy: { code: "asc" },
     select: { id: true, code: true, title: true, programme: { select: { code: true } } },
   });
 }
 
 /** Open assessments due within `days`, soonest first, with how many have handed in. */
-export function listUpcomingDeadlines(now: Date = new Date(), days = 7) {
+export function listUpcomingDeadlines(staff: StaffViewer, now: Date = new Date(), days = 7) {
   return db.assessment.findMany({
-    where: { status: "OPEN", deadline: { gt: now, lte: addDays(now, days) } },
+    where: { status: "OPEN", deadline: { gt: now, lte: addDays(now, days) }, ...tutorScope(staff) },
     orderBy: { deadline: "asc" },
     select: {
       id: true,
@@ -219,9 +227,18 @@ export function listUpcomingDeadlines(now: Date = new Date(), days = 7) {
 }
 
 /** Late work handed in within the last `days`, newest first (at most `take`). */
-export function listRecentLateSubmissions(now: Date = new Date(), days = 14, take = 10) {
+export function listRecentLateSubmissions(
+  staff: StaffViewer,
+  now: Date = new Date(),
+  days = 14,
+  take = 10,
+) {
   return db.submission.findMany({
-    where: { isLate: true, submittedAt: { gte: addDays(now, -days) } },
+    where: {
+      isLate: true,
+      submittedAt: { gte: addDays(now, -days) },
+      assessment: tutorScope(staff),
+    },
     orderBy: { submittedAt: "desc" },
     take,
     select: {

@@ -12,21 +12,30 @@ import { cn } from "@/lib/utils";
 export const metadata: Metadata = { title: "Assessments" };
 
 export default async function AssessmentsPage() {
-  const { role } = await requireStaff();
-  const [assessments, modules] = await Promise.all([listAssessments(), listModules()]);
+  const session = await requireStaff();
+  const { role } = session;
+  const [assessments, modules] = await Promise.all([
+    listAssessments(session),
+    listModules(session),
+  ]);
+  const unassigned = role === "ACADEMIC" && modules.length === 0;
 
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-2xl font-bold">Assessments</h1>
-        {role === "ACADEMIC" && <NewAssessmentDialog modules={modules} />}
+        {role === "ACADEMIC" && !unassigned && <NewAssessmentDialog modules={modules} />}
       </div>
 
       {assessments.length === 0 ? (
-        <EmptyState title="No assessments yet">
-          {role === "ACADEMIC"
-            ? "Create one, write the brief, then publish it to students."
-            : "Academic staff create them."}
+        <EmptyState
+          title={unassigned ? "You aren’t assigned to any modules yet" : "No assessments yet"}
+        >
+          {unassigned
+            ? "The Registry assigns academics to modules. Once they add you, your modules’ assessments appear here."
+            : role === "ACADEMIC"
+              ? "Create one, write the brief, then publish it to students."
+              : "Academic staff create them."}
         </EmptyState>
       ) : (
         <ul className="divide-border border-border divide-y border-y">

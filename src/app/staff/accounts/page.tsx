@@ -4,8 +4,10 @@ import {
   AccountStatusDialog,
   NewAcademicDialog,
   ResetPasswordDialog,
+  TutorModulesDialog,
 } from "@/features/accounts/components/account-dialogs";
 import { listStaffAccounts, type StaffAccount } from "@/features/accounts/queries";
+import { listModules } from "@/features/assessments/queries";
 import { requireStaff } from "@/features/auth/guards";
 import { canManageStaffAccount, ROLE_LABEL } from "@/features/auth/rules";
 import { formatDate } from "@/lib/format";
@@ -47,7 +49,7 @@ function History({ account }: { account: StaffAccount }) {
 
 export default async function AccountsPage() {
   const session = await requireStaff("REGISTRY");
-  const accounts = await listStaffAccounts();
+  const [accounts, modules] = await Promise.all([listStaffAccounts(), listModules(session)]);
 
   return (
     <div className="flex flex-col gap-6">
@@ -80,9 +82,26 @@ export default async function AccountsPage() {
                   {ROLE_LABEL[account.role as keyof typeof ROLE_LABEL]} · {account.email}
                 </p>
                 <History account={account} />
+                {account.role === "ACADEMIC" && (
+                  <p
+                    className={account.tutorOf.length ? "text-[14px]" : "text-red-ink text-[14px]"}
+                  >
+                    {account.tutorOf.length
+                      ? `Teaches ${account.tutorOf.map((t) => t.module.code).join(", ")}.`
+                      : "No modules yet, so they can’t see any assessments."}
+                  </p>
+                )}
               </div>
               {manageable ? (
                 <div className="flex flex-wrap gap-2">
+                  {account.role === "ACADEMIC" && (
+                    <TutorModulesDialog
+                      id={account.id}
+                      name={account.name ?? account.email}
+                      modules={modules}
+                      assigned={account.tutorOf.map((t) => t.module.id)}
+                    />
+                  )}
                   {!account.deactivatedAt && (
                     <ResetPasswordDialog
                       url={`/api/staff-accounts/${account.id}/reset-password`}

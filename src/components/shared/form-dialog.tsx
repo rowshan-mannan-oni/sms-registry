@@ -64,7 +64,14 @@ export function FormDialog({
     // React events bubble through the portal: don't also submit a form the trigger sits in.
     event.stopPropagation();
     setPending(true);
-    const form = Object.fromEntries(new FormData(event.currentTarget));
+    const data = new FormData(event.currentTarget);
+    // A name shared by several fields (checkboxes) is sent as an array of their values.
+    const form = Object.fromEntries(
+      [...new Set(data.keys())].map((name) => {
+        const values = data.getAll(name);
+        return [name, values.length > 1 ? values : values[0]];
+      }),
+    );
     const response = await apiRequest(method, url, form);
     setPending(false);
     if (!response.ok) return setError(response.error);

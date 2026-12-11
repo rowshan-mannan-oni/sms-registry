@@ -49,3 +49,15 @@ export const signInSchema = z.object({
   // The upper limit stops a huge input from tying up the (deliberately slow) hash.
   password: z.string().min(1).max(256),
 });
+
+/**
+ * The modules an academic teaches: the full new set. From a form, unticked boxes send
+ * nothing and one ticked box sends a plain string.
+ */
+export const tutorModulesSchema = z.object({
+  moduleIds: z
+    .union([z.array(z.string().min(1)), z.string().min(1)])
+    .optional()
+    .transform((ids) => [...new Set(ids === undefined ? [] : [ids].flat())])
+    .refine((ids) => ids.length <= 200, { error: "Choose at most 200 modules." }),
+});

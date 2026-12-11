@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import type { StaffViewer } from "@/features/assessments/access";
 import { dueWording } from "@/features/assessments/display";
 import { listRecentLateSubmissions, listUpcomingDeadlines } from "@/features/assessments/queries";
 import { requireStaff } from "@/features/auth/guards";
@@ -26,7 +27,8 @@ const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 /** "What needs attention": lists for the signed-in role, not stat cards. */
 export default async function StaffDashboardPage() {
-  const { role } = await requireStaff();
+  const staff = await requireStaff();
+  const { role } = staff;
   const now = new Date();
   const session = academicYearFor(todayInLondon(now));
   const counts = await countStudentsByStatus(session);
@@ -47,7 +49,7 @@ export default async function StaffDashboardPage() {
         </p>
       </div>
       <div className="grid gap-x-10 gap-y-8 lg:grid-cols-2">
-        {role === "REGISTRY" ? <RegistryLists /> : <AcademicLists now={now} />}
+        {role === "REGISTRY" ? <RegistryLists /> : <AcademicLists staff={staff} now={now} />}
       </div>
     </div>
   );
@@ -109,12 +111,13 @@ async function RegistryLists() {
   );
 }
 
-async function AcademicLists({ now }: { now: Date }) {
+/** Only the academic's own modules (`tutorScope`). */
+async function AcademicLists({ staff, now }: { staff: StaffViewer; now: Date }) {
   const [deadlines, awaiting, unpublished, late] = await Promise.all([
-    listUpcomingDeadlines(now),
-    listAwaitingMarking(now),
-    listUnpublishedMarks(),
-    listRecentLateSubmissions(now),
+    listUpcomingDeadlines(staff, now),
+    listAwaitingMarking(staff, now),
+    listUnpublishedMarks(staff),
+    listRecentLateSubmissions(staff, now),
   ]);
   return (
     <>

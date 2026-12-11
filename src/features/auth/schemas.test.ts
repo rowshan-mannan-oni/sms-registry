@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { accountStatusSchema, changePasswordSchema, signInSchema } from "./schemas";
+import {
+  accountStatusSchema,
+  tutorModulesSchema,
+  changePasswordSchema,
+  signInSchema,
+} from "./schemas";
 
 describe("signInSchema", () => {
   it("normalises the email so sign-in is case- and space-insensitive", () => {
@@ -55,5 +60,22 @@ describe("accountStatusSchema", () => {
     expect(accountStatusSchema.parse({ active: "false" }).active).toBe(false);
     expect(accountStatusSchema.parse({ active: "true" }).active).toBe(true);
     expect(accountStatusSchema.safeParse({ active: "yes please" }).success).toBe(false);
+  });
+});
+
+describe("tutorModulesSchema", () => {
+  const ids = (input: unknown) => tutorModulesSchema.parse(input).moduleIds;
+
+  it("takes an array from JSON, one string or nothing from a form", () => {
+    expect(ids({ moduleIds: ["a", "b"] })).toEqual(["a", "b"]);
+    expect(ids({ moduleIds: "a" })).toEqual(["a"]);
+    expect(ids({})).toEqual([]);
+    expect(ids({ moduleIds: [] })).toEqual([]);
+  });
+
+  it("drops duplicates and refuses blanks", () => {
+    expect(ids({ moduleIds: ["a", "a", "b"] })).toEqual(["a", "b"]);
+    expect(tutorModulesSchema.safeParse({ moduleIds: [""] }).success).toBe(false);
+    expect(tutorModulesSchema.safeParse({ moduleIds: 5 }).success).toBe(false);
   });
 });

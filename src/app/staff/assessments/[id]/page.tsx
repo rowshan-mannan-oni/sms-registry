@@ -21,14 +21,15 @@ import { cn } from "@/lib/utils";
 type Props = PageProps<"/staff/assessments/[id]">;
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  await requireStaff();
-  const assessment = await getAssessmentDetail((await params).id);
+  const session = await requireStaff();
+  const assessment = await getAssessmentDetail((await params).id, session);
   return { title: assessment?.title ?? "Assessment not found" };
 }
 
 export default async function AssessmentPage({ params, searchParams }: Props) {
-  const { role } = await requireStaff();
-  const assessment = await getAssessmentDetail((await params).id);
+  const session = await requireStaff();
+  const { role } = session;
+  const assessment = await getAssessmentDetail((await params).id, session);
   if (!assessment) notFound();
   // Tabs are links, so each is a real URL and works without JavaScript.
   const requested = (await searchParams).tab;
