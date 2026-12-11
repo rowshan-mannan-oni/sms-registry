@@ -50,3 +50,36 @@ export async function getStudentAccount(
 }
 
 export type StudentAccount = Awaited<ReturnType<typeof getStudentAccount>>;
+
+/**
+ * Every student with an overdue balance, most days overdue first, then the largest
+ * amount. Withdrawn students stay on it: leaving doesn't clear the debt.
+ * shortcut: each candidate's account is summarised in the app (one query, no N+1);
+ * fine for a few thousand students. Move the sums into SQL if the list gets slow.
+ */
+export async function listOverdueAccounts(today: Date = todayInLondon()) {
+  const students = await db.student.findMany({
+    // Only students with a charge already past due can be overdue.
+    where: { feeCharges: { some: { amountPence: { gt: 0 }, dueDate: { lt: today } } } },
+    select: {
+      id: true,
+      studentNumber: true,
+      fullName: true,
+      status: true,
+      feeHoldWaivedAt: true,
+      feeCharges: { select: { amountPence: true, dueDate: true } },
+      payments: { where: { voidedAt: null }, select: { amountPence: true, voidedAt: true } },
+    },
+  });
+  return students
+    .map(({ feeCharges, payments, ...student }) => ({
+      ...student,
+      summary: summariseAccount(feeCharges, payments, today),
+    }))
+    .filter((s) => s.summary.isOverdue)
+    .toSorted(
+      (a, b) =>
+        b.summary.daysOverdue - a.summary.daysOverdue ||
+        b.summary.overduePence - a.summary.overduePence,
+    );
+}
