@@ -46,6 +46,25 @@ export const briefSchema = z.object({
 
 export type BriefInput = z.infer<typeof briefSchema>;
 
+/** Moving a published assessment's deadline (only later; checked in the service). */
+export const moveDeadlineSchema = z.object({ deadline });
+
+export type MoveDeadlineInput = z.infer<typeof moveDeadlineSchema>;
+
+/** A later deadline for one student. The reason is optional and staff-only. */
+export const extensionSchema = z.object({
+  studentId: z.string().min(1, { error: "Choose a student." }),
+  deadline,
+  reason: z
+    .string()
+    .trim()
+    .max(500, { error: "Keep the reason under 500 characters." })
+    .transform((value) => value || undefined)
+    .optional(),
+});
+
+export type ExtensionInput = z.infer<typeof extensionSchema>;
+
 export const assessmentStatusSchema = z.object({
   to: z.enum(PUBLISHED),
   /** The status the member of staff saw; if it changed meanwhile, the change is refused. */

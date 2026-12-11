@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  checkLaterDeadline,
   checkSubmissionFile,
   cleanFileName,
   decideSubmission,
   isLate,
+  studentDeadline,
   type SubmissionAttempt,
 } from "./rules";
 
@@ -24,6 +26,47 @@ describe("isLate", () => {
   it("is on time exactly at the deadline and late one millisecond after", () => {
     expect(isLate(deadline, deadline)).toBe(false);
     expect(isLate(new Date(deadline.getTime() + 1), deadline)).toBe(true);
+  });
+});
+
+describe("studentDeadline", () => {
+  const later = new Date("2026-12-05T12:00:00Z");
+
+  it("is the assessment's deadline without an extension", () => {
+    expect(studentDeadline(deadline, null)).toBe(deadline);
+  });
+
+  it("is the extension when it's later", () => {
+    expect(studentDeadline(deadline, { deadline: later })).toBe(later);
+  });
+
+  it("is the assessment's deadline once that has moved past the extension", () => {
+    expect(studentDeadline(later, { deadline })).toBe(later);
+  });
+});
+
+describe("checkLaterDeadline", () => {
+  const now = new Date("2026-11-30T09:00:00Z");
+
+  it("allows a later deadline in the future", () => {
+    expect(checkLaterDeadline(new Date("2026-12-02T12:00:00Z"), deadline, now)).toBeNull();
+  });
+
+  it("refuses the same or an earlier deadline", () => {
+    expect(checkLaterDeadline(deadline, deadline, now)).toMatch(/later than the current/);
+    expect(checkLaterDeadline(new Date("2026-11-30T12:00:00Z"), deadline, now)).toMatch(/later/);
+  });
+
+  it("refuses a deadline in the past, even one later than a passed deadline", () => {
+    const afterPassed = new Date("2026-12-03T09:00:00Z");
+    expect(checkLaterDeadline(new Date("2026-12-02T12:00:00Z"), deadline, afterPassed)).toMatch(
+      /in the future/,
+    );
+  });
+
+  it("allows moving a deadline that has already passed, to a future time", () => {
+    const afterPassed = new Date("2026-12-03T09:00:00Z");
+    expect(checkLaterDeadline(new Date("2026-12-04T12:00:00Z"), deadline, afterPassed)).toBeNull();
   });
 });
 

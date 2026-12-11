@@ -44,7 +44,7 @@ export default async function StudentAssessmentPage({ params }: Props) {
         fields={[
           { label: "Module", value: a.module.title },
           {
-            label: "Deadline (UK time)",
+            label: a.extended ? "Your extended deadline (UK time)" : "Deadline (UK time)",
             value: `${formatDateTime(a.deadline)}${a.status === "OPEN" ? `, ${dueWording(a.deadline).toLowerCase()}` : ""}`,
           },
           { label: "Status", value: <StatusBadge tone={status.tone}>{status.label}</StatusBadge> },
@@ -57,6 +57,11 @@ export default async function StudentAssessmentPage({ params }: Props) {
           <h2 id="brief-heading" className="text-lg font-semibold">
             The brief
           </h2>
+          {a.deadlineMovedAt && (
+            <p className="text-amber-ink text-[14px] font-semibold">
+              Deadline moved later on {formatDate(a.deadlineMovedAt)}
+            </p>
+          )}
           {updated && (
             <p className="text-amber-ink text-[14px] font-semibold">
               Updated {formatDate(a.briefUpdatedAt!)}

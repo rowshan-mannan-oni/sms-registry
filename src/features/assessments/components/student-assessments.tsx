@@ -53,6 +53,7 @@ export function StudentAssessments({ student, assessments }: Props) {
                     {!a.submission && a.status === "OPEN" && (
                       <span className="text-muted-ink text-[14px]">
                         {dueWording(a.deadline, now)}
+                        {a.extended && " (extended)"}
                       </span>
                     )}
                   </div>

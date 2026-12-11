@@ -6,8 +6,20 @@ import { db } from "@/lib/db";
 import { fromLondonDateTime } from "@/lib/dates";
 import { ConflictError, NotFoundError, RuleError, ValidationError } from "@/lib/errors";
 import { deleteFile, saveFile } from "@/lib/storage";
-import { checkSubmissionFile, decideSubmission, type UploadedFile } from "./rules";
-import type { AssessmentInput, AssessmentStatusInput, BriefInput } from "./schemas";
+import {
+  checkLaterDeadline,
+  checkSubmissionFile,
+  decideSubmission,
+  studentDeadline,
+  type UploadedFile,
+} from "./rules";
+import type {
+  AssessmentInput,
+  AssessmentStatusInput,
+  BriefInput,
+  ExtensionInput,
+  MoveDeadlineInput,
+} from "./schemas";
 
 /** Most files a brief can have: enough for a brief, a marking grid and some reading. */
 export const MAX_ATTACHMENTS = 10;
@@ -182,6 +194,95 @@ export async function setAssessmentStatus(assessmentId: string, input: Assessmen
   return { status: input.to };
 }
 
+const DRAFT_DEADLINE = "While it's a draft, change the deadline in the brief editor.";
+const DEADLINE_RACE = "Someone else has just changed this deadline. Reload the page.";
+
+/**
+ * Moves a published assessment's deadline, only ever later and into the future (even
+ * once it has passed). Work already handed in keeps its late flag: it was fixed on arrival.
+ */
+export async function moveDeadline(
+  assessmentId: string,
+  input: MoveDeadlineInput,
+  movedById: string,
+) {
+  const now = new Date();
+  const next = fromLondonDateTime(input.deadline)!; // the schema checked it
+  const assessment = await db.assessment.findUnique({
+    where: { id: assessmentId },
+    select: { status: true, deadline: true },
+  });
+  if (!assessment) throw new NotFoundError("This assessment doesn't exist.");
+  if (assessment.status === "DRAFT") throw new RuleError(DRAFT_DEADLINE);
+  const problem = checkLaterDeadline(next, assessment.deadline, now);
+  if (problem) throw new ValidationError({ deadline: [problem] });
+
+  // Only from the deadline this decision was about, so two moves at once can't both apply.
+  const { count } = await db.assessment.updateMany({
+    where: { id: assessmentId, deadline: assessment.deadline },
+    data: { deadline: next, deadlineMovedAt: now, deadlineMovedById: movedById },
+  });
+  if (count === 0) throw new ConflictError(DEADLINE_RACE);
+  return { deadline: next };
+}
+
+/**
+ * Gives one student a later deadline. They must be able to hand in: enrolled on the
+ * programme, and joined before the deadline (otherwise they can't see the assessment).
+ * Granting again moves their extension, only ever later.
+ * shortcut: a new grant replaces the old date, reason and who granted it; keep a history
+ * table if earlier grants need auditing.
+ */
+export async function grantExtension(
+  assessmentId: string,
+  input: ExtensionInput,
+  grantedById: string,
+) {
+  const now = new Date();
+  const next = fromLondonDateTime(input.deadline)!; // the schema checked it
+  const { studentId, reason = null } = input;
+  const [assessment, existing] = await Promise.all([
+    db.assessment.findUnique({
+      where: { id: assessmentId },
+      select: { status: true, deadline: true, module: { select: { programmeId: true } } },
+    }),
+    db.extension.findUnique({
+      where: { studentId_assessmentId: { studentId, assessmentId } },
+      select: { id: true, deadline: true },
+    }),
+  ]);
+  if (!assessment) throw new NotFoundError("This assessment doesn't exist.");
+  if (assessment.status === "DRAFT") throw new RuleError(DRAFT_DEADLINE);
+  const eligible = await db.student.count({
+    where: {
+      id: studentId,
+      status: "ENROLLED",
+      programmeId: assessment.module.programmeId,
+      createdAt: { lt: assessment.deadline },
+    },
+  });
+  if (!eligible) {
+    throw new ValidationError({
+      studentId: ["Choose an enrolled student on this assessment's programme."],
+    });
+  }
+  const problem = checkLaterDeadline(next, studentDeadline(assessment.deadline, existing), now);
+  if (problem) throw new ValidationError({ deadline: [problem] });
+
+  const data = { deadline: next, reason, grantedAt: now, grantedById };
+  if (existing) {
+    const { count } = await db.extension.updateMany({
+      where: { id: existing.id, deadline: existing.deadline },
+      data,
+    });
+    if (count === 0) throw new ConflictError(DEADLINE_RACE);
+  } else {
+    // A parallel first grant makes this fail on the unique (student, assessment) → 409.
+    await db.extension.create({ data: { ...data, studentId, assessmentId } });
+  }
+  return { studentId, deadline: next };
+}
+
 const RACE_MESSAGE = "Another upload for this assessment has just finished. Reload to see it.";
 
 /**
@@ -195,7 +296,7 @@ export async function submitWork(studentId: string, assessmentId: string, upload
   const file = checkSubmissionFile(upload);
   if (!file.ok) throw new ValidationError({ file: [file.error] });
 
-  const [student, assessment, existing] = await Promise.all([
+  const [student, assessment, existing, extension] = await Promise.all([
     db.student.findUnique({
       where: { id: studentId },
       select: { status: true, programmeId: true },
@@ -208,6 +309,10 @@ export async function submitWork(studentId: string, assessmentId: string, upload
       where: { studentId_assessmentId: { studentId, assessmentId } },
       select: { id: true, submittedAt: true, storageKey: true, attemptCount: true },
     }),
+    db.extension.findUnique({
+      where: { studentId_assessmentId: { studentId, assessmentId } },
+      select: { deadline: true },
+    }),
   ]);
   // A draft doesn't exist as far as students are concerned.
   if (!student || !assessment || assessment.status === "DRAFT") {
@@ -218,7 +323,12 @@ export async function submitWork(studentId: string, assessmentId: string, upload
     now,
     studentStatus: student.status,
     studentProgrammeId: student.programmeId,
-    assessment: { ...assessment, programmeId: assessment.module.programmeId },
+    assessment: {
+      ...assessment,
+      programmeId: assessment.module.programmeId,
+      // With an extension, work is on time (and replaceable) until the student's own deadline.
+      deadline: studentDeadline(assessment.deadline, extension),
+    },
     existing,
   });
   if (!decision.allowed) throw new RuleError(decision.reason);

@@ -19,6 +19,24 @@ export function isLate(submittedAt: Date, deadline: Date): boolean {
 }
 
 /**
+ * The deadline that applies to one student: the later of the assessment's and their
+ * extension, so moving the assessment's deadline past an extension never shortens it.
+ */
+export function studentDeadline(deadline: Date, extension: { deadline: Date } | null): Date {
+  return extension && extension.deadline > deadline ? extension.deadline : deadline;
+}
+
+/**
+ * Moving a deadline or granting an extension: only ever later, and in the future, so no
+ * student is caught out by an earlier one. Null when allowed, otherwise why not.
+ */
+export function checkLaterDeadline(next: Date, current: Date, now: Date): string | null {
+  if (next <= now) return "The new deadline must be in the future.";
+  if (next <= current) return "The new deadline must be later than the current one.";
+  return null;
+}
+
+/**
  * Decides whether a student may upload work for an assessment right now.
  *
  * - Only ENROLLED students on the assessment's programme can submit.

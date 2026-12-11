@@ -10,11 +10,16 @@ import { getMarksheet } from "@/features/results/queries";
 import { buttonVariants } from "@/components/ui/button";
 import { AssessmentStatusDialog } from "@/features/assessments/components/assessment-status-dialog";
 import { AttachmentList } from "@/features/assessments/components/attachment-list";
+import {
+  GrantExtensionDialog,
+  MoveDeadlineDialog,
+} from "@/features/assessments/components/deadline-dialogs";
 import { BriefText } from "@/features/assessments/components/brief-text";
 import { PublishDialog } from "@/features/assessments/components/publish-dialog";
 import { ASSESSMENT_STATUS, dueWording, SUBMITTED } from "@/features/assessments/display";
 import { getAssessmentDetail } from "@/features/assessments/queries";
 import { ENROLMENT_STATUS } from "@/features/students/display";
+import { toLondonDateTime } from "@/lib/dates";
 import { formatDate, formatDateTime, formatFileSize } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -46,7 +51,18 @@ export default async function AssessmentPage({ params, searchParams }: Props) {
         }))
       : null;
 
-  const { submissions, missing } = assessment;
+  const { submissions, missing, extensions } = assessment;
+  // Only extensions still later than the deadline change anything for the student.
+  const extendedTo = new Map(
+    extensions
+      .filter((e) => e.deadline > assessment.deadline)
+      .map((e) => [e.student.id, e.deadline]),
+  );
+  // Who can still hand in, so who an extension could help.
+  const extendable = [
+    ...missing,
+    ...submissions.filter((s) => s.student.status === "ENROLLED").map((s) => s.student),
+  ].toSorted((a, b) => a.fullName.localeCompare(b.fullName));
   const late = submissions.filter((s) => s.isLate).length;
   const status = ASSESSMENT_STATUS[assessment.status];
   const deadlinePassed = assessment.deadline < new Date();
@@ -91,6 +107,7 @@ export default async function AssessmentPage({ params, searchParams }: Props) {
                         {" "}
                         {formatFileSize(s.sizeBytes)} · {formatDateTime(s.submittedAt)}
                         {s.attemptCount > 1 && ` · version ${s.attemptCount}`}
+                        <Extended to={extendedTo.get(s.student.id)} />
                       </span>
                     </p>
                   </div>
@@ -113,7 +130,11 @@ export default async function AssessmentPage({ params, searchParams }: Props) {
             {missing.map((m) => (
               <li key={m.id} className="py-2">
                 <StudentName id={m.id} name={m.fullName} link={canOpen} />
-                <span className="text-muted-ink text-[14px] tabular-nums"> {m.studentNumber}</span>
+                <span className="text-muted-ink text-[14px] tabular-nums">
+                  {" "}
+                  {m.studentNumber}
+                  <Extended to={extendedTo.get(m.id)} />
+                </span>
               </li>
             ))}
           </ul>
@@ -122,6 +143,42 @@ export default async function AssessmentPage({ params, searchParams }: Props) {
           Enrolled students on {assessment.module.programme.code} who joined before the deadline.
           Deferred and withdrawn students aren’t expected to submit.
         </p>
+      </section>
+
+      <section aria-labelledby="extensions-heading" className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 id="extensions-heading" className="text-lg font-semibold">
+            Extensions
+          </h2>
+          {academic && assessment.status !== "DRAFT" && extendable.length > 0 && (
+            <GrantExtensionDialog id={assessment.id} students={extendable} />
+          )}
+        </div>
+        {extensions.length === 0 ? (
+          <p className="text-muted-ink">No extensions.</p>
+        ) : (
+          <ul className="divide-border border-border divide-y border-y">
+            {extensions.map((e) => (
+              <li key={e.id} className="py-3">
+                <StudentName id={e.student.id} name={e.student.fullName} link={canOpen} />
+                <span className="text-muted-ink text-[14px] tabular-nums">
+                  {" "}
+                  {e.student.studentNumber}
+                </span>
+                <p className="text-[14px] tabular-nums">
+                  Until {formatDateTime(e.deadline)}
+                  {e.deadline <= assessment.deadline && (
+                    <span className="text-muted-ink"> (the deadline is now later)</span>
+                  )}
+                </p>
+                {e.reason && <p className="text-[14px] break-words">{e.reason}</p>}
+                <p className="text-muted-ink text-[14px]">
+                  Granted by {e.grantedBy.name} on {formatDate(e.grantedAt)}
+                </p>
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
     </>
   );
@@ -163,7 +220,13 @@ export default async function AssessmentPage({ params, searchParams }: Props) {
                   programme={assessment.module.programme.code}
                 />
               ) : (
-                <AssessmentStatusDialog id={assessment.id} status={assessment.status} />
+                <>
+                  <MoveDeadlineDialog
+                    id={assessment.id}
+                    current={toLondonDateTime(assessment.deadline)}
+                  />
+                  <AssessmentStatusDialog id={assessment.id} status={assessment.status} />
+                </>
               )}
             </>
           )
@@ -172,6 +235,12 @@ export default async function AssessmentPage({ params, searchParams }: Props) {
 
       {assessment.status === "DRAFT" && (
         <p className="text-muted-ink -mt-4">Draft. Students can’t see this yet.</p>
+      )}
+      {assessment.deadlineMovedAt && (
+        <p className="text-muted-ink -mt-4">
+          Deadline moved on {formatDate(assessment.deadlineMovedAt)} by{" "}
+          {assessment.deadlineMovedBy?.name}. Students see this date.
+        </p>
       )}
 
       <nav aria-label="Assessment" className="border-border flex gap-6 border-b">
@@ -281,4 +350,9 @@ function StudentName({ id, name, link }: { id: string; name: string; link: boole
       {name}
     </Link>
   );
+}
+
+/** "· extended to 18 Dec 2026, 12:00" after a student's details, if they have an extension. */
+function Extended({ to }: { to: Date | undefined }) {
+  return to ? <> · extended to {formatDateTime(to)}</> : null;
 }
