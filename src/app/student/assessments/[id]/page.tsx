@@ -37,10 +37,10 @@ export default async function StudentAssessmentPage({ params, searchParams }: Pr
   return (
     <div className="flex flex-col gap-6">
       <Link
-        href="/student/assessments"
+        href={`/student/modules/${a.module.id}`}
         className="text-ledger w-fit font-semibold underline-offset-4 hover:underline"
       >
-        All assessments
+        {a.module.code} {a.module.title}
       </Link>
 
       <RecordHeader

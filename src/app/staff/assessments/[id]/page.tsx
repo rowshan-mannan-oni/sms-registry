@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { EmptyState } from "@/components/shared/empty-state";
 import { CursorPagination } from "@/components/shared/pagination";
 import { RecordHeader } from "@/components/shared/record-header";
+import { TabLink } from "@/components/shared/tab-link";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { requireStaff } from "@/features/auth/guards";
 import { Marksheet } from "@/features/results/components/marksheet";
@@ -26,7 +27,6 @@ import { ENROLMENT_STATUS } from "@/features/students/display";
 import { todayInLondon, toLondonDateTime } from "@/lib/dates";
 import { formatDate, formatDateTime, formatFileSize } from "@/lib/format";
 import { cursorParam } from "@/lib/paging";
-import { cn } from "@/lib/utils";
 
 type Props = PageProps<"/staff/assessments/[id]">;
 
@@ -204,10 +204,10 @@ export default async function AssessmentPage({ params, searchParams }: Props) {
   return (
     <div className="flex flex-col gap-8">
       <Link
-        href="/staff/assessments"
+        href={`/staff/modules/${assessment.moduleId}?tab=assessments`}
         className="text-ledger w-fit font-semibold underline-offset-4 hover:underline"
       >
-        All assessments
+        {assessment.module.code} {assessment.module.title}
       </Link>
 
       <RecordHeader
@@ -391,29 +391,6 @@ export default async function AssessmentPage({ params, searchParams }: Props) {
         </div>
       )}
     </div>
-  );
-}
-
-function TabLink({
-  href,
-  current,
-  children,
-}: {
-  href: string;
-  current: boolean;
-  children: React.ReactNode;
-}) {
-  return (
-    <Link
-      href={href}
-      aria-current={current ? "page" : undefined}
-      className={cn(
-        "-mb-px border-b-2 py-2 font-semibold",
-        current ? "border-ledger" : "text-muted-ink hover:text-foreground border-transparent",
-      )}
-    >
-      {children}
-    </Link>
   );
 }
 

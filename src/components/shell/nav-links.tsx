@@ -5,7 +5,12 @@ import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { isActiveLink } from "./active-link";
 
-export type NavItem = { href: string; label: string };
+export type NavItem = {
+  href: string;
+  label: string;
+  /** Other sections that count as this one, e.g. assessments under "My modules". */
+  also?: readonly string[];
+};
 
 type Props = {
   items: readonly NavItem[];
@@ -27,7 +32,9 @@ export function NavLinks({ items, layout, onNavigate }: Props) {
       )}
     >
       {items.map((item) => {
-        const active = isActiveLink(pathname, item.href);
+        const active = [item.href, ...(item.also ?? [])].some((href) =>
+          isActiveLink(pathname, href),
+        );
         return (
           <li key={item.href}>
             <Link

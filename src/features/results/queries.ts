@@ -141,12 +141,14 @@ export type StudentMark = Awaited<ReturnType<typeof getStudentMarks>>[number];
  * hasn't waived that. Anything they can't see is only counted, so the page can say
  * "contact the Registry" without the reason; drafts aren't mentioned.
  */
-export async function getMyResults(studentId: string) {
+export async function getMyResults(studentId: string, moduleId?: string) {
+  // One module's marks only, if given; the summary always covers the whole programme.
+  const inModule = moduleId ? { assessment: { moduleId } } : {};
   const [student, account, published, withheld] = await Promise.all([
     db.student.findUnique({ where: { id: studentId }, select: { feeHoldWaivedAt: true } }),
     getStudentAccount(studentId, { includeVoided: false }),
     db.mark.findMany({
-      where: { studentId, status: "PUBLISHED" },
+      where: { studentId, status: "PUBLISHED", ...inModule },
       orderBy: [{ assessment: { deadline: "asc" } }],
       select: {
         id: true,
@@ -157,7 +159,7 @@ export async function getMyResults(studentId: string) {
         },
       },
     }),
-    db.mark.count({ where: { studentId, status: "WITHHELD" } }),
+    db.mark.count({ where: { studentId, status: "WITHHELD", ...inModule } }),
   ]);
   if (feeHoldApplies(account.summary.isOverdue, student?.feeHoldWaivedAt ?? null)) {
     return {
@@ -183,6 +185,7 @@ export async function getResultsSummary(
     where: { programme: { students: { some: { id: studentId } } } },
     orderBy: { code: "asc" },
     select: {
+      id: true,
       code: true,
       title: true,
       credits: true,
@@ -218,9 +221,13 @@ export function listWithheldStudents() {
  * Assessments with saved marks that aren't published yet, oldest deadline first, with how
  * many await exam-board sign-off and how many are signed off, ready to publish.
  */
-export async function listUnpublishedMarks(staff: StaffViewer) {
+export async function listUnpublishedMarks(staff: StaffViewer, moduleId?: string) {
   const assessments = await db.assessment.findMany({
-    where: { marks: { some: { status: "DRAFT" } }, ...tutorScope(staff) },
+    where: {
+      marks: { some: { status: "DRAFT" } },
+      ...tutorScope(staff),
+      ...(moduleId && { moduleId }),
+    },
     orderBy: { deadline: "asc" },
     select: {
       id: true,
@@ -239,13 +246,18 @@ export async function listUnpublishedMarks(staff: StaffViewer) {
  * Past-deadline assessments with work handed in but no mark yet, oldest deadline first.
  * A submission is "unmarked" when that student has no mark for the assessment.
  */
-export async function listAwaitingMarking(staff: StaffViewer, now: Date = new Date()) {
+export async function listAwaitingMarking(
+  staff: StaffViewer,
+  now: Date = new Date(),
+  moduleId?: string,
+) {
   const assessments = await db.assessment.findMany({
     where: {
       status: { not: "DRAFT" },
       deadline: { lt: now },
       submissions: { some: {} },
       ...tutorScope(staff),
+      ...(moduleId && { moduleId }),
     },
     orderBy: { deadline: "asc" },
     select: {
@@ -264,3 +276,58 @@ export async function listAwaitingMarking(staff: StaffViewer, now: Date = new Da
     })
     .filter((a) => a.unmarked > 0);
 }
+
+/**
+ * A module's students and their marks, for staff: the programme's enrolled students, plus
+ * anyone with a mark in the module, so no mark is hidden. Every saved mark counts towards
+ * the working module mark, published or not. Bounded by one cohort, so not paged.
+ */
+export async function getModuleMarks(moduleId: string) {
+  const found = await db.module.findUnique({
+    where: { id: moduleId },
+    select: {
+      programmeId: true,
+      assessments: {
+        orderBy: [{ deadline: "asc" }, { id: "asc" }],
+        select: { id: true, title: true, weight: true, status: true },
+      },
+    },
+  });
+  if (!found) return null;
+  const ids = found.assessments.map((a) => a.id);
+  const students = await db.student.findMany({
+    where: {
+      programmeId: found.programmeId,
+      OR: [{ status: "ENROLLED" }, { marks: { some: { assessmentId: { in: ids } } } }],
+    },
+    orderBy: { fullName: "asc" },
+    select: {
+      id: true,
+      fullName: true,
+      studentNumber: true,
+      status: true,
+      marks: {
+        where: { assessmentId: { in: ids } },
+        select: { assessmentId: true, score: true, status: true },
+      },
+    },
+  });
+  return {
+    assessments: found.assessments,
+    students: students.map(({ marks, ...s }) => {
+      const byAssessment = new Map(marks.map((m) => [m.assessmentId, m]));
+      return {
+        ...s,
+        marks: found.assessments.map((a) => byAssessment.get(a.id) ?? null),
+        result: moduleResult(
+          found.assessments.map((a) => ({
+            weight: a.weight,
+            score: byAssessment.get(a.id)?.score ?? null,
+          })),
+        ),
+      };
+    }),
+  };
+}
+
+export type ModuleMarks = NonNullable<Awaited<ReturnType<typeof getModuleMarks>>>;
