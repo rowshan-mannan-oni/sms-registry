@@ -44,6 +44,16 @@ export function NewAssessmentDialog({ modules }: { modules: Module[] }) {
           >
             {(control) => <Input {...control} type="datetime-local" required />}
           </FormField>
+          <FormField
+            name="weight"
+            label="Weight (%)"
+            hint="How much of the module mark it counts for. A module’s weights add up to 100%. Leave it empty if it isn’t decided yet."
+            errors={errorsFor("weight")}
+          >
+            {(control) => (
+              <Input {...control} type="number" inputMode="numeric" min={1} max={100} step={1} />
+            )}
+          </FormField>
         </>
       )}
     </FormDialog>

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { EmptyState } from "@/components/shared/empty-state";
 import { requireStudent } from "@/features/auth/guards";
+import { ResultsSummary } from "@/features/results/components/results-summary";
 import { CLASSIFICATION_LABEL } from "@/features/results/display";
 import { getMyResults } from "@/features/results/queries";
 import { classify } from "@/features/results/rules";
@@ -10,7 +11,7 @@ export const metadata: Metadata = { title: "My results" };
 /** Published marks only. Withheld ones are mentioned, never explained; drafts don't exist here. */
 export default async function StudentResultsPage() {
   const { studentId } = await requireStudent();
-  const { published, withheld } = await getMyResults(studentId);
+  const { published, withheld, summary } = await getMyResults(studentId);
 
   return (
     <div className="flex flex-col gap-4">
@@ -23,6 +24,14 @@ export default async function StudentResultsPage() {
         </p>
       )}
 
+      <section aria-labelledby="modules-heading" className="flex flex-col gap-3">
+        <h2 id="modules-heading" className="text-lg font-semibold">
+          Modules
+        </h2>
+        <ResultsSummary summary={summary} />
+      </section>
+
+      <h2 className="text-lg font-semibold">Marks</h2>
       {published.length === 0 ? (
         withheld === 0 && (
           <EmptyState title="No results published yet">
@@ -50,7 +59,8 @@ export default async function StudentResultsPage() {
         </ul>
       )}
       <p className="text-muted-ink text-[14px]">
-        Pass from 40, Merit from 60, Distinction from 70.
+        Pass from 40, Merit from 60, Distinction from 70. A module mark is the weighted average of
+        its assessments, once all are published; the overall result weights modules by credits.
       </p>
     </div>
   );

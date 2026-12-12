@@ -42,6 +42,7 @@ export default async function EditBriefPage({ params }: PageProps<"/staff/assess
         id={id}
         title={assessment.title}
         instructions={assessment.instructions}
+        weight={assessment.weight}
         draft={
           draft
             ? {

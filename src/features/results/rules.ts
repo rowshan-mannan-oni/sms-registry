@@ -81,3 +81,57 @@ export const WITHHOLD_FROM: readonly MarkStatus[] = ["DRAFT", "PUBLISHED"];
 export function feeHoldApplies(isOverdue: boolean, waivedAt: Date | null): boolean {
   return isOverdue && waivedAt === null;
 }
+
+export type ModuleResult =
+  | { complete: true; mark: number; classification: Classification }
+  /** `released`: how much of the module's weight already has a mark that counts. */
+  | { complete: false; released: number };
+
+/**
+ * A module mark is the weighted average of its assessments' marks, rounded to a whole
+ * number (69.5 → 70). It exists only once the weights add up to exactly 100% and every
+ * assessment has a mark that counts; until then the module is in progress.
+ */
+export function moduleResult(
+  parts: { weight: number | null; score: number | null }[],
+): ModuleResult {
+  const total = parts.reduce((sum, p) => sum + (p.weight ?? 0), 0);
+  const released = parts.reduce((sum, p) => sum + (p.score === null ? 0 : (p.weight ?? 0)), 0);
+  if (total !== 100 || parts.some((p) => p.weight === null || p.score === null)) {
+    return { complete: false, released };
+  }
+  const mark = Math.round(parts.reduce((sum, p) => sum + p.weight! * p.score!, 0) / 100);
+  return { complete: true, mark, classification: classify(mark) };
+}
+
+export type DegreeResult = {
+  mark: number;
+  classification: Classification;
+  /** Credits of the completed modules the mark is based on, out of the programme's total. */
+  credits: number;
+  totalCredits: number;
+  /** Completed modules under the pass mark: the degree is a Fail while any remain. */
+  failed: string[];
+};
+
+/**
+ * The credit-weighted average of the completed modules, rounded. Every module must be
+ * passed, so a failed one makes the result a Fail whatever the average. Until every
+ * module is complete, it's provisional (`credits < totalCredits`). Null if none is.
+ */
+export function degreeResult(
+  modules: { code: string; credits: number; result: ModuleResult }[],
+): DegreeResult | null {
+  const done = modules.flatMap((m) => (m.result.complete ? [{ ...m, ...m.result }] : []));
+  if (done.length === 0) return null;
+  const credits = done.reduce((sum, m) => sum + m.credits, 0);
+  const mark = Math.round(done.reduce((sum, m) => sum + m.credits * m.mark, 0) / credits);
+  const failed = done.filter((m) => m.classification === "FAIL").map((m) => m.code);
+  return {
+    mark,
+    classification: failed.length > 0 ? "FAIL" : classify(mark),
+    credits,
+    totalCredits: modules.reduce((sum, m) => sum + m.credits, 0),
+    failed,
+  };
+}

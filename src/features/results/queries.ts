@@ -3,7 +3,7 @@
 import { getStudentAccount } from "@/features/fees/queries";
 import { db } from "@/lib/db";
 import { tutorScope, type StaffViewer } from "@/features/assessments/access";
-import { feeHoldApplies } from "./rules";
+import { degreeResult, feeHoldApplies, moduleResult } from "./rules";
 
 /**
  * One assessment's marksheet: everyone expected to submit (enrolled on the programme
@@ -142,17 +142,52 @@ export async function getMyResults(studentId: string) {
         score: true,
         publishedAt: true,
         assessment: {
-          select: { title: true, module: { select: { code: true, title: true } } },
+          select: { id: true, title: true, module: { select: { code: true, title: true } } },
         },
       },
     }),
     db.mark.count({ where: { studentId, status: "WITHHELD" } }),
   ]);
   if (feeHoldApplies(account.summary.isOverdue, student?.feeHoldWaivedAt ?? null)) {
-    return { published: [], withheld: withheld + published.length };
+    return {
+      published: [],
+      withheld: withheld + published.length,
+      summary: await getResultsSummary(studentId, []),
+    };
   }
-  return { published, withheld };
+  return { published, withheld, summary: await getResultsSummary(studentId, published) };
 }
+
+/**
+ * Module results and the degree result for the student's programme, from the given marks
+ * only: pass just the marks the reader may count (published, visible). Every module of the
+ * programme counts towards the degree; draft assessments count towards a module's weights.
+ */
+export async function getResultsSummary(
+  studentId: string,
+  marks: { score: number; assessment: { id: string } }[],
+) {
+  const scores = new Map(marks.map((m) => [m.assessment.id, m.score]));
+  const modules = await db.module.findMany({
+    where: { programme: { students: { some: { id: studentId } } } },
+    orderBy: { code: "asc" },
+    select: {
+      code: true,
+      title: true,
+      credits: true,
+      assessments: { select: { id: true, weight: true } },
+    },
+  });
+  const results = modules.map(({ assessments, ...m }) => ({
+    ...m,
+    result: moduleResult(
+      assessments.map((a) => ({ weight: a.weight, score: scores.get(a.id) ?? null })),
+    ),
+  }));
+  return { modules: results, degree: degreeResult(results) };
+}
+
+export type ResultsSummary = Awaited<ReturnType<typeof getResultsSummary>>;
 
 /** Students with withheld results and the reasons, for the Registry. */
 export function listWithheldStudents() {

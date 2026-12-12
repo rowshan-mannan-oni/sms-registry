@@ -11,7 +11,8 @@ import {
   WithholdResultsDialog,
 } from "@/features/results/components/release-dialogs";
 import { StudentMarks } from "@/features/results/components/student-marks";
-import { getStudentMarks } from "@/features/results/queries";
+import { ResultsSummary } from "@/features/results/components/results-summary";
+import { getResultsSummary, getStudentMarks } from "@/features/results/queries";
 import { feeHoldApplies, WITHHOLD_FROM } from "@/features/results/rules";
 import { AddChargeDialog } from "@/features/fees/components/add-charge-dialog";
 import { FeeAccount } from "@/features/fees/components/fee-account";
@@ -47,6 +48,11 @@ export default async function StudentRecordPage({ params }: Props) {
     getStudentMarks(id),
   ]);
   if (!student) notFound();
+  // What the student gets once they can see their results: published marks only.
+  const summary = await getResultsSummary(
+    id,
+    marks.filter((m) => m.status === "PUBLISHED"),
+  );
 
   const today = todayInLondon();
   const status = ENROLMENT_STATUS[student.status];
@@ -177,6 +183,8 @@ export default async function StudentRecordPage({ params }: Props) {
           </div>
         )}
         <StudentMarks marks={marks} feeHold={feeHold} student={student} seenAt={seenAt} />
+        <h3 className="mt-2 font-semibold">Modules, from published marks</h3>
+        <ResultsSummary summary={summary} />
       </section>
 
       <section aria-labelledby="history-heading" className="flex flex-col gap-3">

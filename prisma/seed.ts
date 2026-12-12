@@ -71,11 +71,11 @@ const programmes = [
 type ProgrammeCode = (typeof programmes)[number]["code"];
 
 const modules = [
-  { code: "CS4001", title: "Programming Fundamentals", programme: "BSC-CS" },
-  { code: "CS4002", title: "Database Systems", programme: "BSC-CS" },
-  { code: "DS7001", title: "Machine Learning", programme: "MSC-DS" },
-  { code: "DS7002", title: "Data Ethics and Governance", programme: "MSC-DS" },
-  { code: "BM4001", title: "Principles of Management", programme: "BA-BM" },
+  { code: "CS4001", title: "Programming Fundamentals", programme: "BSC-CS", credits: 30 },
+  { code: "CS4002", title: "Database Systems", programme: "BSC-CS", credits: 15 },
+  { code: "DS7001", title: "Machine Learning", programme: "MSC-DS", credits: 60 },
+  { code: "DS7002", title: "Data Ethics and Governance", programme: "MSC-DS", credits: 15 },
+  { code: "BM4001", title: "Principles of Management", programme: "BA-BM", credits: 15 },
 ] as const;
 
 type ModuleCode = (typeof modules)[number]["code"];
@@ -83,42 +83,71 @@ type ModuleCode = (typeof modules)[number]["code"];
 const assessments = {
   csPortfolio: {
     module: "CS4001",
+    weight: 40,
     title: "Coursework 1: Algorithms Portfolio",
     deadline: -40,
     status: "CLOSED",
   },
-  csSqlTest: { module: "CS4002", title: "SQL Practical Test", deadline: -25, status: "CLOSED" },
+  csSqlTest: {
+    module: "CS4002",
+    weight: 30,
+    title: "SQL Practical Test",
+    deadline: -25,
+    status: "CLOSED",
+  },
   csProject: {
     module: "CS4001",
+    weight: 60,
     title: "Coursework 2: Software Project",
     deadline: -2,
     status: "OPEN",
   }, // past deadline, still accepting late work
-  csReport: { module: "CS4002", title: "Database Design Report", deadline: 14, status: "OPEN" },
+  csReport: {
+    module: "CS4002",
+    weight: 40,
+    title: "Database Design Report",
+    deadline: 14,
+    status: "OPEN",
+  },
   dsProposal: {
     module: "DS7001",
+    weight: 20,
     title: "Research Project Proposal",
     deadline: -30,
     status: "CLOSED",
   },
-  dsEssay: { module: "DS7002", title: "Ethics Case Study Essay", deadline: 7, status: "OPEN" },
+  dsEssay: {
+    module: "DS7002",
+    weight: 100,
+    title: "Ethics Case Study Essay",
+    deadline: 7,
+    status: "OPEN",
+  },
   dsDissertation: {
     module: "DS7001",
+    weight: 80,
     title: `Dissertation (${previousSession})`,
     deadline: -200,
     status: "CLOSED",
   },
-  bmCaseStudy: { module: "BM4001", title: "Case Study Analysis", deadline: -20, status: "CLOSED" },
+  bmCaseStudy: {
+    module: "BM4001",
+    weight: 100,
+    title: "Case Study Analysis",
+    deadline: -20,
+    status: "CLOSED",
+  },
   // Still being written: students on BSc CS can't see it.
   csQuery: {
     module: "CS4002",
+    weight: 30,
     title: "Coursework 3: Query Optimisation",
     deadline: 35,
     status: "DRAFT",
   },
 } satisfies Record<
   string,
-  { module: ModuleCode; title: string; deadline: number; status: AssessmentStatus }
+  { module: ModuleCode; title: string; deadline: number; status: AssessmentStatus; weight: number }
 >;
 
 type AssessmentKey = keyof typeof assessments;
@@ -562,7 +591,12 @@ async function main() {
       const moduleIds = new Map<ModuleCode, string>();
       for (const m of modules) {
         const created = await tx.module.create({
-          data: { code: m.code, title: m.title, programmeId: programmeIds.get(m.programme)! },
+          data: {
+            code: m.code,
+            title: m.title,
+            credits: m.credits,
+            programmeId: programmeIds.get(m.programme)!,
+          },
         });
         moduleIds.set(m.code, created.id);
       }
@@ -591,6 +625,7 @@ async function main() {
             moduleId: moduleIds.get(a.module)!,
             deadline: deadline(a.deadline),
             status: a.status,
+            weight: a.weight,
             instructions: brief?.text ?? "",
             // Published four weeks before the deadline; drafts never.
             publishedAt: published ? officeHours(a.deadline - 28) : null,

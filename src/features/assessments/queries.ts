@@ -14,6 +14,7 @@ const assessmentSummary = {
   title: true,
   deadline: true,
   status: true,
+  weight: true,
   module: {
     select: { code: true, title: true, programmeId: true, programme: { select: { code: true } } },
   },

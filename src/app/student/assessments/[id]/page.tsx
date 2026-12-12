@@ -43,6 +43,7 @@ export default async function StudentAssessmentPage({ params }: Props) {
         name={a.title}
         fields={[
           { label: "Module", value: a.module.title },
+          ...(a.weight === null ? [] : [{ label: "Weight", value: `${a.weight}% of the module` }]),
           {
             label: a.extended ? "Your extended deadline (UK time)" : "Deadline (UK time)",
             value: `${formatDateTime(a.deadline)}${a.status === "OPEN" ? `, ${dueWording(a.deadline).toLowerCase()}` : ""}`,
