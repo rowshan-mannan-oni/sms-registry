@@ -1,6 +1,8 @@
 // Use cases for marks: academics save and publish a marksheet; the Registry withholds a
-// student's results, or shows them despite overdue fees.
+// student's results, or shows them despite overdue fees. Every change to a mark is also
+// written to its history (MarkEvent), in the same transaction.
 
+import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import { dateOnly, todayInLondon } from "@/lib/dates";
 import { ConflictError, NotFoundError, RuleError, ValidationError } from "@/lib/errors";
@@ -24,6 +26,44 @@ const BACK_TO_DRAFT = {
 
 /** Drafts the exam board hasn't signed off: what a sign-off covers. */
 const AWAITING_SIGN_OFF = { status: "DRAFT", signedOffAt: null } as const;
+
+type Tx = Prisma.TransactionClient;
+type SeenMark = { id: string; studentId: string; assessmentId: string; publishedAt: Date | null };
+
+/**
+ * The marks in `scope`, as the user saw them: refused (409) if any changed after `seenAt`,
+ * because they decided on what was on their screen.
+ */
+async function marksAsSeen(tx: Tx, scope: Prisma.MarkWhereInput, seenAt: Date) {
+  const marks = await tx.mark.findMany({
+    where: scope,
+    select: { id: true, studentId: true, assessmentId: true, publishedAt: true, updatedAt: true },
+  });
+  if (marks.some((m) => m.updatedAt > seenAt)) throw new ConflictError(MARK_CHANGED);
+  return marks;
+}
+
+/**
+ * Applies `data` to exactly these marks and records `event` in each one's history. If one
+ * changed since it was read, nothing is applied (409; the caller's transaction rolls back).
+ */
+async function decide(
+  tx: Tx,
+  marks: SeenMark[],
+  seenAt: Date,
+  data: Prisma.MarkUncheckedUpdateManyInput,
+  event: Omit<Prisma.MarkEventCreateManyInput, "studentId" | "assessmentId">,
+) {
+  if (marks.length === 0) return;
+  const { count } = await tx.mark.updateMany({
+    where: { id: { in: marks.map((m) => m.id) }, updatedAt: { lte: seenAt } },
+    data,
+  });
+  if (count !== marks.length) throw new ConflictError(MARK_CHANGED);
+  await tx.markEvent.createMany({
+    data: marks.map(({ studentId, assessmentId }) => ({ studentId, assessmentId, ...event })),
+  });
+}
 
 async function requirePublishedAssessment(assessmentId: string) {
   const assessment = await db.assessment.findUnique({
@@ -52,15 +92,16 @@ export async function signOffMarks(
     throw new ValidationError({ boardDate: ["The exam board can't have met in the future."] });
   }
   return db.$transaction(async (tx) => {
-    const where = { assessmentId, ...AWAITING_SIGN_OFF };
-    const eligible = await tx.mark.count({ where });
-    if (eligible === 0) throw new RuleError("There are no marks waiting for sign-off.");
-    const { count } = await tx.mark.updateMany({
-      where: { ...where, updatedAt: { lte: input.seenAt } },
-      data: { signedOffAt: new Date(), signedOffById, boardDate },
-    });
-    if (count !== eligible) throw new ConflictError(MARK_CHANGED);
-    return { signedOff: count };
+    const marks = await marksAsSeen(tx, { assessmentId, ...AWAITING_SIGN_OFF }, input.seenAt);
+    if (marks.length === 0) throw new RuleError("There are no marks waiting for sign-off.");
+    await decide(
+      tx,
+      marks,
+      input.seenAt,
+      { signedOffAt: new Date(), signedOffById, boardDate },
+      { action: "SIGNED_OFF", boardDate, actorId: signedOffById },
+    );
+    return { signedOff: marks.length };
   });
 }
 
@@ -109,8 +150,22 @@ export async function saveMarks(assessmentId: string, input: MarksheetInput, ent
   }
   if (Object.keys(errors).length > 0) throw new ValidationError(errors);
 
-  await db.$transaction(
-    changes.map(({ studentId, change }) => {
+  const events = changes.map(({ studentId, change }) => ({
+    studentId,
+    assessmentId,
+    actorId: enteredById,
+    ...(change.kind === "create"
+      ? { action: "ENTERED" as const, toScore: change.score }
+      : change.kind === "update"
+        ? {
+            action: "CHANGED" as const,
+            fromScore: markOf.get(studentId)!.score,
+            toScore: change.score,
+          }
+        : { action: "CLEARED" as const, fromScore: markOf.get(studentId)!.score }),
+  }));
+  await db.$transaction([
+    ...changes.map(({ studentId, change }) => {
       const where = { studentId_assessmentId: { studentId, assessmentId } };
       switch (change.kind) {
         case "create":
@@ -126,7 +181,8 @@ export async function saveMarks(assessmentId: string, input: MarksheetInput, ent
           return db.mark.delete({ where });
       }
     }),
-  );
+    db.markEvent.createMany({ data: events }),
+  ]);
   return {
     saved: changes.length,
     backToDraft: changes.filter((c) => c.change.kind === "update" && c.change.wasPublished).length,
@@ -144,25 +200,25 @@ export async function publishMarks(assessmentId: string, seenAt: Date, decidedBy
   const now = new Date();
 
   return db.$transaction(async (tx) => {
-    const where = { assessmentId, status: "DRAFT", signedOffAt: { not: null } } as const;
-    const [eligible, awaitingSignOff] = await Promise.all([
-      tx.mark.count({ where }),
+    const [marks, awaitingSignOff] = await Promise.all([
+      marksAsSeen(tx, { assessmentId, status: "DRAFT", signedOffAt: { not: null } }, seenAt),
       tx.mark.count({ where: { assessmentId, ...AWAITING_SIGN_OFF } }),
     ]);
-    if (eligible === 0) {
+    if (marks.length === 0) {
       throw new RuleError(
         awaitingSignOff > 0
           ? "These marks need exam board sign-off before you can publish them. The Registry records it."
           : "There are no unreleased marks to publish.",
       );
     }
-    const { count } = await tx.mark.updateMany({
-      where: { ...where, updatedAt: { lte: seenAt } },
-      data: { status: "PUBLISHED", publishedAt: now, decidedById },
-    });
-    // Throwing inside the transaction undoes the partial publish.
-    if (count !== eligible) throw new ConflictError(MARK_CHANGED);
-    return { published: count, awaitingSignOff };
+    await decide(
+      tx,
+      marks,
+      seenAt,
+      { status: "PUBLISHED", publishedAt: now, decidedById },
+      { action: "PUBLISHED", actorId: decidedById },
+    );
+    return { published: marks.length, awaitingSignOff };
   });
 }
 
@@ -180,11 +236,11 @@ export async function releaseResults(studentId: string, input: ReleaseInput, dec
   }
   const from = input.decision === "LIFT" ? (["WITHHELD"] as const) : WITHHOLD_FROM;
   const scope = { studentId, ...(markId && { id: markId }), status: { in: [...from] } };
-  const where = { ...scope, updatedAt: { lte: input.seenAt } };
+  const { seenAt } = input;
 
   return db.$transaction(async (tx) => {
-    const eligible = await tx.mark.count({ where: scope });
-    if (eligible === 0) {
+    const marks = await marksAsSeen(tx, scope, seenAt);
+    if (marks.length === 0) {
       throw new RuleError(
         markId
           ? input.decision === "LIFT"
@@ -195,32 +251,35 @@ export async function releaseResults(studentId: string, input: ReleaseInput, dec
             : "There are no results to withhold.",
       );
     }
-    let count: number;
     if (input.decision === "WITHHELD") {
+      const reason = { withheldReason: input.reason, withheldNote: input.note ?? null };
       // publishedAt is kept, so lifting knows whether the academic had published it.
-      ({ count } = await tx.mark.updateMany({
-        where,
-        data: {
-          status: "WITHHELD",
-          withheldReason: input.reason,
-          withheldNote: input.note ?? null,
-          decidedById,
-        },
-      }));
+      await decide(
+        tx,
+        marks,
+        seenAt,
+        { status: "WITHHELD", ...reason, decidedById },
+        { action: "WITHHELD", ...reason, actorId: decidedById },
+      );
     } else {
       const lifted = { withheldReason: null, withheldNote: null };
-      const published = await tx.mark.updateMany({
-        where: { ...where, publishedAt: { not: null } },
-        data: { ...lifted, status: "PUBLISHED", decidedById },
-      });
-      const unreleased = await tx.mark.updateMany({
-        where: { ...where, publishedAt: null },
-        data: { ...lifted, status: "DRAFT", decidedById: null },
-      });
-      count = published.count + unreleased.count;
+      const event = { action: "LIFTED" as const, actorId: decidedById };
+      await decide(
+        tx,
+        marks.filter((m) => m.publishedAt),
+        seenAt,
+        { ...lifted, status: "PUBLISHED", decidedById },
+        event,
+      );
+      await decide(
+        tx,
+        marks.filter((m) => !m.publishedAt),
+        seenAt,
+        { ...lifted, status: "DRAFT", decidedById: null },
+        event,
+      );
     }
-    if (count !== eligible) throw new ConflictError(MARK_CHANGED);
-    return { decision: input.decision, count };
+    return { decision: input.decision, count: marks.length };
   });
 }
 

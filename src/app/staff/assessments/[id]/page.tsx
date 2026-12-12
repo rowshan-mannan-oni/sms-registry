@@ -7,7 +7,8 @@ import { StatusBadge } from "@/components/shared/status-badge";
 import { requireStaff } from "@/features/auth/guards";
 import { Marksheet } from "@/features/results/components/marksheet";
 import { SignOffDialog } from "@/features/results/components/release-dialogs";
-import { getMarksheet } from "@/features/results/queries";
+import { MarkHistory } from "@/features/results/components/mark-history";
+import { getAssessmentMarkHistory, getMarksheet } from "@/features/results/queries";
 import { buttonVariants } from "@/components/ui/button";
 import { AssessmentStatusDialog } from "@/features/assessments/components/assessment-status-dialog";
 import { AttachmentList } from "@/features/assessments/components/attachment-list";
@@ -51,6 +52,7 @@ export default async function AssessmentPage({ params, searchParams }: Props) {
             row.status === "ENROLLED" ? null : ENROLMENT_STATUS[row.status].label.toLowerCase(),
         }))
       : null;
+  const history = marksheet ? await getAssessmentMarkHistory(assessment.id) : [];
 
   const awaitingSignOff =
     marksheet?.filter((r) => r.mark?.status === "DRAFT" && !r.mark.signedOffAt).length ?? 0;
@@ -331,6 +333,16 @@ export default async function AssessmentPage({ params, searchParams }: Props) {
             rows={marksheet ?? []}
             seenAt={seenAt}
           />
+          <section aria-labelledby="history-heading" className="mt-4 flex flex-col gap-3">
+            <h2 id="history-heading" className="text-lg font-semibold">
+              History
+            </h2>
+            {history.length === 0 ? (
+              <p className="text-muted-ink">No marks entered yet.</p>
+            ) : (
+              <MarkHistory events={history} />
+            )}
+          </section>
         </div>
       )}
     </div>

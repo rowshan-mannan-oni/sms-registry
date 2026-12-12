@@ -196,6 +196,8 @@ type SeedStudent = {
     withheld?: WithholdReason;
     /** A draft the exam board has signed off (published marks always are). */
     signedOff?: boolean;
+    /** The score first entered, before the academic corrected it (shown in its history). */
+    changedFrom?: number;
   }[];
 };
 
@@ -322,7 +324,7 @@ const students: SeedStudent[] = [
     ],
     marks: [
       { assessment: "csPortfolio", score: 40, status: "DRAFT" },
-      { assessment: "csSqlTest", score: 39, status: "DRAFT" },
+      { assessment: "csSqlTest", score: 39, status: "DRAFT", changedFrom: 41 },
     ],
   },
   {
@@ -511,7 +513,9 @@ async function main() {
   await rm("uploads/briefs", { recursive: true, force: true });
   await db.$transaction(
     async (tx) => {
-      // Children before parents: foreign keys use ON DELETE RESTRICT.
+      // Children before parents: foreign keys use ON DELETE RESTRICT. Mark history refuses
+      // DELETE (append-only trigger), so the demo reset empties it with TRUNCATE.
+      await tx.$executeRaw`TRUNCATE "MarkEvent"`;
       await tx.session.deleteMany();
       await tx.accountEvent.deleteMany();
       // These point at both students and staff users (marks: who entered and released them).
@@ -700,7 +704,7 @@ async function main() {
                 status: m.status,
                 withheldReason: m.withheld,
                 // Withheld marks had been published first.
-                publishedAt: m.status === "DRAFT" ? null : day(-5),
+                publishedAt: m.status === "DRAFT" ? null : officeHours(-5),
                 // The academic marked and published it; the Registry officer withheld it.
                 enteredById: staffIds[1],
                 decidedById: { DRAFT: null, PUBLISHED: staffIds[1], WITHHELD: changedById }[
@@ -739,6 +743,67 @@ async function main() {
               isLate: isLate(submittedAt, due),
               attemptCount: sub.attempts ?? 1,
             },
+          });
+        }
+
+        // Each mark's history, matching how it got to its state.
+        for (const m of s.marks ?? []) {
+          const key = { studentId: student.id, assessmentId: assessmentIds.get(m.assessment)! };
+          const entered = m.changedFrom ?? m.score;
+          await tx.markEvent.createMany({
+            data: [
+              {
+                ...key,
+                action: "ENTERED",
+                toScore: entered,
+                actorId: staffIds[1],
+                at: officeHours(-8),
+              },
+              ...(m.changedFrom !== undefined
+                ? [
+                    {
+                      ...key,
+                      action: "CHANGED" as const,
+                      fromScore: entered,
+                      toScore: m.score,
+                      actorId: staffIds[1],
+                      at: officeHours(-7),
+                    },
+                  ]
+                : []),
+              ...(m.status !== "DRAFT" || m.signedOff
+                ? [
+                    {
+                      ...key,
+                      action: "SIGNED_OFF" as const,
+                      boardDate: day(-6),
+                      actorId: changedById,
+                      at: officeHours(-6),
+                    },
+                  ]
+                : []),
+              ...(m.status !== "DRAFT"
+                ? [
+                    {
+                      ...key,
+                      action: "PUBLISHED" as const,
+                      actorId: staffIds[1],
+                      at: officeHours(-5),
+                    },
+                  ]
+                : []),
+              ...(m.status === "WITHHELD"
+                ? [
+                    {
+                      ...key,
+                      action: "WITHHELD" as const,
+                      withheldReason: m.withheld!,
+                      actorId: changedById,
+                      at: officeHours(-3),
+                    },
+                  ]
+                : []),
+            ],
           });
         }
 

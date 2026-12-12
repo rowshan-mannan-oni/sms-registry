@@ -72,6 +72,18 @@ enum MarkStatus {
   WITHHELD
 }
 
+/// What happened to a mark, for its history (MarkEvent).
+enum MarkAction {
+  ENTERED
+  CHANGED
+  /// A draft mark removed (an emptied cell).
+  CLEARED
+  SIGNED_OFF
+  PUBLISHED
+  WITHHELD
+  LIFTED
+}
+
 enum WithholdReason {
   OUTSTANDING_FEES
   ACADEMIC_MISCONDUCT
@@ -116,6 +128,7 @@ model User {
   deadlinesMoved Assessment[]   @relation("DeadlineMovedBy")
   extensions     Extension[]    @relation("ExtensionGrantedBy")
   marksSignedOff Mark[]         @relation("MarkSignedOffBy")
+  markEvents     MarkEvent[]
 }
 
 enum AccountAction {
@@ -229,6 +242,7 @@ model Student {
   submissions     Submission[]
   marks           Mark[]
   extensions      Extension[]
+  markEvents      MarkEvent[]
   user            User?
   feeHoldWaivedBy User?          @relation("FeeHoldWaivedBy", fields: [feeHoldWaivedById], references: [id], onDelete: Restrict)
 
@@ -334,6 +348,7 @@ model Assessment {
   marks           Mark[]
   attachments     AssessmentAttachment[]
   extensions      Extension[]
+  markEvents      MarkEvent[]
 
   @@index([moduleId])
   @@index([deadline])
@@ -431,4 +446,30 @@ model Mark {
 
   @@unique([studentId, assessmentId])
   @@index([assessmentId])
+}
+
+/// Every change to a mark, who made it and when. Append-only: a trigger refuses UPDATE and
+/// DELETE. Keyed by student and assessment, not the mark, so a cleared draft keeps its history.
+model MarkEvent {
+  id             String          @id @default(cuid())
+  studentId      String
+  assessmentId   String
+  action         MarkAction
+  /// ENTERED: toScore. CHANGED: both. CLEARED: fromScore (CHECK).
+  fromScore      Int?
+  toScore        Int?
+  /// WITHHELD only.
+  withheldReason WithholdReason?
+  withheldNote   String?
+  /// SIGNED_OFF only: the exam board's meeting date.
+  boardDate      DateTime?       @db.Date
+  actorId        String
+  at             DateTime        @default(now()) @db.Timestamptz(3)
+
+  student    Student    @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  assessment Assessment @relation(fields: [assessmentId], references: [id], onDelete: Restrict)
+  actor      User       @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([studentId, assessmentId, at])
+  @@index([assessmentId, at])
 }
