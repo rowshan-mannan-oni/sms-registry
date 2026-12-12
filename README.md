@@ -6,7 +6,7 @@ It covers the four areas in the brief, the way a UK university Registry works:
 
 - **Students:** enrolment with an auto-generated student number, search and filters, status changes with a recorded reason and history.
 - **Fees:** charges and payments per student, a balance worked out live from the records, and overdue balances flagged on the dashboard.
-- **Assessments:** academics write and publish a brief with files; students hand in a PDF or Word file; late work is accepted and flagged. Deadlines can be moved later, and a student can be given an extension.
+- **Assessments:** academics write and publish a formatted brief with files; students hand in a PDF or Word file; late work is accepted and flagged. Deadlines can be moved later, and a student can be given an extension. Students and tutors can ask and answer questions under the brief.
 - **Results:** a marksheet per assessment, classification, exam-board sign-off, publishing, and withholding per student or per mark; overdue fees hide results automatically.
 
 There are three roles with real sign-in: **Registry** staff, **Academic** staff and **Students**.
@@ -101,11 +101,16 @@ The seed loads 3 programmes, 12 students, fees, assessments, submissions and mar
 | Thomas Wright | Deferred with a reason; tuition waived, nothing owed. |
 | Grace Liu | Fully paid, but results withheld pending mitigating circumstances. |
 | Priya Sharma | Paid in two instalments. A mark signed off by the exam board, ready for the academic to publish. |
-| Amelia Clarke | Second year, two sessions paid, results published. |
+| Amelia Clarke | Second year, two sessions paid, results published. Asked a question under the Database Design Report, which the tutor answered. |
 | Daniel Okafor | Completed last session, paid by a sponsor, final mark published. |
 | Ethan Patel | An ordinary enrolled student with no marks yet. |
 
 Suggested path: sign in as **Registry** and start from the dashboard, then Oliver's record (fees, results, the "Show results anyway" switch). Sign in as **Academic**, open *Database Design Report* and enter marks on the Marks tab. As **Registry**, record the exam board's sign-off on the same tab; then, as **Academic**, publish them. Finally sign in as a student to see what they see.
+
+## Briefs and questions
+
+- An academic writes the brief on its edit page. A small toolbar (Bold, Italic, Heading, Bullets, Numbers, plus Ctrl+B and Ctrl+I) types simple marks around the selected text: `**bold**`, `*italic*`, `## Heading`, `- ` and `1. `. The brief is stored as that plain text and turned into headings, lists, bold, italic and links when shown, so **no HTML is ever stored or rendered**: anything that looks like HTML shows as text.
+- Under a published brief, **students who can see it and the module's tutors** can post questions and answers: plain text, up to 2,000 characters, oldest first, tutors marked "Tutor". Everyone on the assessment reads the same thread. Posts can't be edited or deleted. The Registry can read them but not post; withdrawn or deferred students can read but not post; a draft has no thread yet.
 
 ## Accounts
 
@@ -203,6 +208,8 @@ erDiagram
   Student ||--o{ Submission : hands_in
   Student ||--o{ Mark : receives
   Assessment ||--o{ AssessmentAttachment : brief_files
+  Assessment ||--o{ AssessmentComment : questions
+  User ||--o{ AssessmentComment : writes
   Assessment ||--o{ Submission : receives
   Assessment ||--o{ Mark : marked_by
   Assessment ||--o{ Extension : extends
@@ -214,7 +221,7 @@ erDiagram
   User ||--o{ AccountEvent : history
 ```
 
-Staff users are also recorded as the author of status changes, charges, payments, voids, marks, mark history, extensions, deadline moves and account events. The full schema, with comments on each field, is in [`prisma/schema.prisma`](prisma/schema.prisma).
+Staff users are also recorded as the author of status changes, charges, payments, voids, marks, mark history, extensions, deadline moves and account events, and every user as the author of their comments. The full schema, with comments on each field, is in [`prisma/schema.prisma`](prisma/schema.prisma).
 
 ## What I'd do next
 
@@ -224,5 +231,5 @@ Staff users are also recorded as the author of status changes, charges, payments
 - **Upload straight to storage.** Files go through the app's server, so they're capped at 4 MB (Vercel refuses request bodies over 4.5 MB). Uploading from the browser directly to file storage would lift the cap.
 - **Moderation.** Every mark change is now recorded, but there's no second check. The next step is moderation: another tutor of the module reviews a sample of marks before the exam board can sign them off.
 - **Year weighting, resits and compensation.** Module and degree results use weights and credits, but every year counts the same, and a failed module stays failed. Next: a year/level on each module with year weights (e.g. Year 2 40%, Year 3 60%), resit marks (usually capped at 40), and condoning a narrow fail.
-- **Richer briefs.** A brief is plain text (paragraphs, lists and links) plus files. Headings and bold, scheduled publishing, and a comment thread per assessment would make it closer to a full learning platform. Each needs a safe-HTML policy or a notification channel first.
+- **Notifications and scheduled publishing.** Nobody is told about a new question or answer yet; with an email service, the module's tutors would get new questions and the asker the answer. A draft could also be given a time to publish itself.
 - **Assessments per session.** An assessment belongs to a module, not to a session, so "who should submit" means students on the programme who enrolled before the deadline.
