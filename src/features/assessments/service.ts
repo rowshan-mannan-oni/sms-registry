@@ -35,11 +35,43 @@ async function checkModuleAndDeadline(input: { moduleId: string; deadline: strin
   return deadline;
 }
 
+/**
+ * A module's weights can't add up to more than 100% (exactly 100% gives a module mark).
+ * shortcut: two academics saving weights in one module at once could pass 100% together;
+ * the module then shows as in progress until fixed. Lock the module row if that matters.
+ */
+async function checkWeight(moduleId: string, weight: number, assessmentId?: string) {
+  const [module, others] = await Promise.all([
+    db.module.findUnique({ where: { id: moduleId }, select: { code: true } }),
+    db.assessment.aggregate({
+      where: { moduleId, ...(assessmentId && { id: { not: assessmentId } }) },
+      _sum: { weight: true },
+    }),
+  ]);
+  const used = others._sum.weight ?? 0;
+  if (module && used + weight > 100) {
+    throw new ValidationError({
+      weight: [
+        used >= 100
+          ? `${module.code}'s other assessments already count for 100%. Lower one of them first, or leave this empty.`
+          : `${module.code}'s other assessments already count for ${used}%, so this one can be at most ${100 - used}%.`,
+      ],
+    });
+  }
+}
+
 /** A new assessment starts as a draft: students see nothing until it's published. */
 export async function createAssessment(input: AssessmentInput) {
   const deadline = await checkModuleAndDeadline(input);
+  if (input.weight !== undefined) await checkWeight(input.moduleId, input.weight);
   return db.assessment.create({
-    data: { title: input.title, moduleId: input.moduleId, deadline, status: "DRAFT" },
+    data: {
+      title: input.title,
+      moduleId: input.moduleId,
+      deadline,
+      weight: input.weight,
+      status: "DRAFT",
+    },
     select: { id: true, title: true, deadline: true },
   });
 }
@@ -47,7 +79,7 @@ export async function createAssessment(input: AssessmentInput) {
 async function findAssessment(assessmentId: string) {
   const assessment = await db.assessment.findUnique({
     where: { id: assessmentId },
-    select: { status: true },
+    select: { status: true, moduleId: true, weight: true },
   });
   if (!assessment) throw new NotFoundError("This assessment doesn't exist.");
   return assessment;
@@ -61,8 +93,8 @@ async function findAssessment(assessmentId: string) {
  * version check if co-editing becomes common.
  */
 export async function updateBrief(assessmentId: string, input: BriefInput) {
-  const { status } = await findAssessment(assessmentId);
-  const draft = status === "DRAFT";
+  const current = await findAssessment(assessmentId);
+  const draft = current.status === "DRAFT";
   const { moduleId, deadline } = input;
   let timing = {};
   if (moduleId !== undefined || deadline !== undefined) {
@@ -80,11 +112,14 @@ export async function updateBrief(assessmentId: string, input: BriefInput) {
     }
     timing = { moduleId, deadline: await checkModuleAndDeadline({ moduleId, deadline }) };
   }
+  const weight = input.weight ?? current.weight;
+  if (weight !== null) await checkWeight(moduleId ?? current.moduleId, weight, assessmentId);
   return db.assessment.update({
     where: { id: assessmentId },
     data: {
       title: input.title,
       instructions: input.instructions,
+      weight: input.weight,
       ...timing,
       ...(!draft && { briefUpdatedAt: new Date() }),
     },

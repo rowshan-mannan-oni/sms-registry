@@ -189,6 +189,8 @@ model Module {
   code        String @unique
   title       String
   programmeId String
+  /// Weights the module in the degree result (UK modules are usually 15 or 30). Over 0 (CHECK).
+  credits     Int    @default(15)
 
   programme   Programme     @relation(fields: [programmeId], references: [id])
   assessments Assessment[]
@@ -341,6 +343,9 @@ model Assessment {
   /// Both set or both null (CHECK). Submissions keep the late flag they were given.
   deadlineMovedAt   DateTime?        @db.Timestamptz(3)
   deadlineMovedById String?
+  /// How much of the module mark this counts for, 1–100% (CHECK). A module's weights add up
+  /// to at most 100% (checked in the service); its mark needs exactly 100%. Null until set.
+  weight            Int?
 
   module          Module                 @relation(fields: [moduleId], references: [id])
   deadlineMovedBy User?                  @relation("DeadlineMovedBy", fields: [deadlineMovedById], references: [id], onDelete: Restrict)

@@ -204,6 +204,10 @@ export default async function AssessmentPage({ params, searchParams }: Props) {
           { label: "Module", value: assessment.module.title },
           { label: "Programme", value: assessment.module.programme.code },
           {
+            label: "Weight",
+            value: assessment.weight === null ? "Not set" : `${assessment.weight}% of the module`,
+          },
+          {
             label: "Deadline (UK time)",
             value: `${formatDateTime(assessment.deadline)}${assessment.status === "OPEN" ? `, ${dueWording(assessment.deadline).toLowerCase()}` : ""}`,
           },

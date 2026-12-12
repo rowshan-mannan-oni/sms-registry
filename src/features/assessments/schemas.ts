@@ -23,7 +23,22 @@ const deadline = z
     error: "Enter a real date and time (UK time).",
   });
 
-export const assessmentSchema = z.object({ title, moduleId, deadline });
+/**
+ * Percent of the module mark, from a number input (a string in forms, a number in JSON).
+ * Optional: an empty field leaves it as it is (not set yet, or unchanged when editing).
+ */
+const weightError = "Enter the weight as a whole number from 1 to 100.";
+const weight = z.preprocess(
+  (value) => (value === "" ? undefined : value),
+  z.coerce
+    .number({ error: weightError })
+    .int({ error: weightError })
+    .min(1, { error: weightError })
+    .max(100, { error: weightError })
+    .optional(),
+);
+
+export const assessmentSchema = z.object({ title, moduleId, deadline, weight });
 
 export type AssessmentInput = z.infer<typeof assessmentSchema>;
 
@@ -42,6 +57,8 @@ export const briefSchema = z.object({
     }),
   moduleId: moduleId.optional(),
   deadline: deadline.optional(),
+  /** Can change at any time; module results are worked out on every read. */
+  weight,
 });
 
 export type BriefInput = z.infer<typeof briefSchema>;

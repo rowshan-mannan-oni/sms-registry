@@ -135,6 +135,8 @@ New and reset accounts get a temporary password, shown once, and must choose the
 
 Classifications are never stored; they're always worked out from the score.
 
+**Module and degree results.** Each assessment has a **weight** (its share of the module mark, set by the academic on the brief), and each module has **credits**. A module mark is the weighted average of its assessments, rounded, once the weights add up to 100% and every mark is published; until then the module shows how much is counted so far. The overall result is the credit-weighted average of the completed modules, marked provisional until all are complete. **Every module must be passed**: a failed module makes the overall a Fail. Both use the same bands as single marks. Only published marks count, never withheld ones. Students see this on **Results** (counting only what they can see, so nothing under a fee hold); Registry sees it on the student's record, from all published marks. A module's weights can't add up to more than 100%.
+
 **Mark history.** Every change to a mark is recorded: entered, changed (old and new score), cleared, signed off (with the board's date), published, withheld (with the reason) and lifted, each with who did it and when. Staff see it under **History** on the assessment's Marks tab, and per mark on the student's record. The history can't be edited or deleted: the database refuses any change to it.
 
 ## Dashboard
@@ -221,6 +223,6 @@ Staff users are also recorded as the author of status changes, charges, payments
 - **Instalment plans.** Tuition is one charge with one due date. Splitting it into instalments (e.g. Oct / Jan / Apr, or Student Loan Company portions) would make "overdue" apply to each instalment.
 - **Upload straight to storage.** Files go through the app's server, so they're capped at 4 MB (Vercel refuses request bodies over 4.5 MB). Uploading from the browser directly to file storage would lift the cap.
 - **Moderation.** Every mark change is now recorded, but there's no second check. The next step is moderation: another tutor of the module reviews a sample of marks before the exam board can sign them off.
-- **Module and degree classification.** Each mark is classified on its own, as the brief asks. Weighted module marks and a final degree classification need credit weightings.
+- **Year weighting, resits and compensation.** Module and degree results use weights and credits, but every year counts the same, and a failed module stays failed. Next: a year/level on each module with year weights (e.g. Year 2 40%, Year 3 60%), resit marks (usually capped at 40), and condoning a narrow fail.
 - **Richer briefs.** A brief is plain text (paragraphs, lists and links) plus files. Headings and bold, scheduled publishing, and a comment thread per assessment would make it closer to a full learning platform. Each needs a safe-HTML policy or a notification channel first.
 - **Assessments per session.** An assessment belongs to a module, not to a session, so "who should submit" means students on the programme who enrolled before the deadline.

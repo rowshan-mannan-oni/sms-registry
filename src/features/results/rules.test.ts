@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { classify, feeHoldApplies, isValidScore, markStage, planMarkChange } from "./rules";
+import {
+  classify,
+  degreeResult,
+  feeHoldApplies,
+  isValidScore,
+  markStage,
+  moduleResult,
+  planMarkChange,
+} from "./rules";
 
 describe("classify", () => {
   it.each([
@@ -98,5 +106,75 @@ describe("markStage", () => {
   it("published and withheld marks keep their status", () => {
     expect(markStage({ status: "PUBLISHED", signedOffAt })).toBe("PUBLISHED");
     expect(markStage({ status: "WITHHELD", signedOffAt: null })).toBe("WITHHELD");
+  });
+});
+
+describe("moduleResult", () => {
+  it("weights each mark and rounds half up", () => {
+    // 0.4 × 65 + 0.6 × 74 = 70.4 → 70; 0.5 × 69 + 0.5 × 70 = 69.5 → 70
+    expect(
+      moduleResult([
+        { weight: 40, score: 65 },
+        { weight: 60, score: 74 },
+      ]),
+    ).toEqual({
+      complete: true,
+      mark: 70,
+      classification: "DISTINCTION",
+    });
+    expect(
+      moduleResult([
+        { weight: 50, score: 69 },
+        { weight: 50, score: 70 },
+      ]),
+    ).toMatchObject({
+      mark: 70,
+    });
+  });
+
+  it("is in progress while a mark is missing, saying how much is released", () => {
+    expect(
+      moduleResult([
+        { weight: 30, score: 61 },
+        { weight: 70, score: null },
+      ]),
+    ).toEqual({
+      complete: false,
+      released: 30,
+    });
+  });
+
+  it("is in progress while the weights don't add up to 100% or one isn't set", () => {
+    expect(moduleResult([{ weight: 40, score: 80 }])).toEqual({ complete: false, released: 40 });
+    expect(moduleResult([{ weight: null, score: 80 }])).toEqual({ complete: false, released: 0 });
+    expect(moduleResult([])).toEqual({ complete: false, released: 0 });
+  });
+});
+
+describe("degreeResult", () => {
+  const done = (mark: number) => moduleResult([{ weight: 100, score: mark }]);
+
+  it("is null until a module is complete", () => {
+    expect(degreeResult([{ code: "A", credits: 15, result: moduleResult([]) }])).toBeNull();
+  });
+
+  it("weights completed modules by credits; provisional until all are complete", () => {
+    // (30 × 58 + 15 × 73) / 45 = 63
+    expect(
+      degreeResult([
+        { code: "A", credits: 30, result: done(58) },
+        { code: "B", credits: 15, result: done(73) },
+        { code: "C", credits: 15, result: moduleResult([]) },
+      ]),
+    ).toEqual({ mark: 63, classification: "MERIT", credits: 45, totalCredits: 60, failed: [] });
+  });
+
+  it("is a Fail while any module is failed, whatever the average", () => {
+    expect(
+      degreeResult([
+        { code: "A", credits: 60, result: done(90) },
+        { code: "B", credits: 15, result: done(35) },
+      ]),
+    ).toMatchObject({ mark: 79, classification: "FAIL", failed: ["B"] });
   });
 });

@@ -16,12 +16,13 @@ type Props = {
   id: string;
   title: string;
   instructions: string;
+  weight: number | null;
   /** Only while it's a draft: module and deadline are fixed once students can see it. */
   draft: { moduleId: string; deadline: string; modules: Module[] } | null;
 };
 
-/** Title and instructions, plus module and deadline for a draft. Saved together. */
-export function BriefEditor({ id, title, instructions, draft }: Props) {
+/** Title, weight and instructions, plus module and deadline for a draft. Saved together. */
+export function BriefEditor({ id, title, instructions, weight, draft }: Props) {
   const router = useRouter();
   const [error, setError] = useState<ApiError | null>(null);
   const [pending, setPending] = useState(false);
@@ -69,6 +70,25 @@ export function BriefEditor({ id, title, instructions, draft }: Props) {
           </FormField>
         </div>
       )}
+
+      <FormField
+        name="weight"
+        label="Weight (%)"
+        hint="How much of the module mark it counts for. A module’s weights add up to 100%."
+        errors={errorsFor("weight")}
+      >
+        {(control) => (
+          <Input
+            {...control}
+            type="number"
+            inputMode="numeric"
+            min={1}
+            max={100}
+            step={1}
+            defaultValue={weight ?? ""}
+          />
+        )}
+      </FormField>
 
       <FormField
         name="instructions"
