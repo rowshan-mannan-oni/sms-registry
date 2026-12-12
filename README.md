@@ -159,10 +159,10 @@ Every item links to the record or assessment it's about. Balances are worked out
 Some lists only ever grow: every mark change adds a history row, every question adds a comment, and closed assessments and staff accounts pile up year after year. None of them loads in full:
 
 - **Logs (mark history, comments)** come 20 at a time with **Newest / Older** links. The link carries the id of the last row shown (`?history=` and `?comments=` on the page, `?before=` on the API), so a new entry never shifts a page or shows a row twice, and each page costs the same however long the log gets. An id from another assessment is ignored. Comments show the newest 20, oldest first so the conversation reads down, and the form to post is on the newest page.
-- **Archives (closed assessments, staff accounts)** have numbered pages of 20 (`?page=`). Drafts and open assessments stay in full above the closed ones: they're the current work.
+- **Archives (closed assessments, staff accounts, modules)** have numbered pages of 20 (`?page=`). Drafts and open assessments stay in full above the closed ones: they're the current work.
 - **The dashboard** shows the first 10 of each list, with "Show all N" to expand that one list.
 
-The APIs return the same pages: `GET /api/assessments?page=` gives `{ current, closed, closedPaging }`, `GET /api/staff-accounts?page=` gives `{ accounts, total, page, pageCount, pageSize }`, and the history and comments routes give `{ events, older }` and `{ comments, earlier }`, where the second field is the id to pass as `before` (or null at the end).
+The APIs return the same pages: `GET /api/assessments?page=` gives `{ current, closed, closedPaging }`, `GET /api/staff-accounts?page=` and `GET /api/modules?page=` give `{ accounts | modules, total, page, pageCount, pageSize }`, and the history and comments routes give `{ events, older }` and `{ comments, earlier }`, where the second field is the id to pass as `before` (or null at the end).
 
 Some lists stay whole because something else bounds them: a student's own records (status history, fees, assessments, results) and an assessment's marksheet and student work grow with one student or one cohort, not over time. Old sessions are deleted at each sign-in.
 

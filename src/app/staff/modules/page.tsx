@@ -1,16 +1,22 @@
 import type { Metadata } from "next";
+import { Pagination } from "@/components/shared/pagination";
 import { requireStaff } from "@/features/auth/guards";
 import { NewModuleDialog } from "@/features/modules/components/new-module-dialog";
-import { listAllModules } from "@/features/modules/queries";
+import { listModules } from "@/features/modules/queries";
 import { listProgrammes } from "@/features/students/queries";
 import { formatDate } from "@/lib/format";
+import { pageParam } from "@/lib/paging";
 
 export const metadata: Metadata = { title: "Modules" };
 
 /** The Registry adds modules to programmes here; tutors are assigned on the Accounts page. */
-export default async function ModulesPage() {
+export default async function ModulesPage({ searchParams }: PageProps<"/staff/modules">) {
   await requireStaff("REGISTRY");
-  const [modules, programmes] = await Promise.all([listAllModules(), listProgrammes()]);
+  const page = pageParam.parse((await searchParams).page);
+  const [{ modules, ...paging }, programmes] = await Promise.all([
+    listModules(page),
+    listProgrammes(),
+  ]);
 
   return (
     <div className="flex flex-col gap-6">
@@ -47,6 +53,10 @@ export default async function ModulesPage() {
           </li>
         ))}
       </ul>
+      <Pagination
+        {...paging}
+        hrefFor={(n) => (n > 1 ? `/staff/modules?page=${n}` : "/staff/modules")}
+      />
     </div>
   );
 }
