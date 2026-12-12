@@ -112,24 +112,25 @@ model User {
   /// Staff only. A deactivated account can't sign in. Never deleted: it authors records.
   deactivatedAt      DateTime? @db.Timestamptz(3)
 
-  student        Student?       @relation(fields: [studentId], references: [id], onDelete: Restrict)
-  accountEvents  AccountEvent[] @relation("EventSubject")
-  accountActions AccountEvent[] @relation("EventActor")
+  student        Student?            @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  accountEvents  AccountEvent[]      @relation("EventSubject")
+  accountActions AccountEvent[]      @relation("EventActor")
   sessions       Session[]
   statusChanges  StatusChange[]
-  feeCharges     FeeCharge[]    @relation("ChargeCreatedBy")
-  payments       Payment[]      @relation("PaymentRecordedBy")
-  voids          Payment[]      @relation("PaymentVoidedBy")
-  marksEntered   Mark[]         @relation("MarkEnteredBy")
-  marksDecided   Mark[]         @relation("MarkDecidedBy")
-  feeHoldWaivers Student[]      @relation("FeeHoldWaivedBy")
-  tutorOf        ModuleTutor[]  @relation("ModuleTutor")
-  tutorsAssigned ModuleTutor[]  @relation("ModuleTutorAssignedBy")
-  deadlinesMoved Assessment[]   @relation("DeadlineMovedBy")
-  extensions     Extension[]    @relation("ExtensionGrantedBy")
-  marksSignedOff Mark[]         @relation("MarkSignedOffBy")
+  feeCharges     FeeCharge[]         @relation("ChargeCreatedBy")
+  payments       Payment[]           @relation("PaymentRecordedBy")
+  voids          Payment[]           @relation("PaymentVoidedBy")
+  marksEntered   Mark[]              @relation("MarkEnteredBy")
+  marksDecided   Mark[]              @relation("MarkDecidedBy")
+  feeHoldWaivers Student[]           @relation("FeeHoldWaivedBy")
+  tutorOf        ModuleTutor[]       @relation("ModuleTutor")
+  tutorsAssigned ModuleTutor[]       @relation("ModuleTutorAssignedBy")
+  deadlinesMoved Assessment[]        @relation("DeadlineMovedBy")
+  extensions     Extension[]         @relation("ExtensionGrantedBy")
+  marksSignedOff Mark[]              @relation("MarkSignedOffBy")
   markEvents     MarkEvent[]
   comments       AssessmentComment[]
+  modulesCreated Module[]            @relation("ModuleCreatedBy")
 }
 
 enum AccountAction {
@@ -186,14 +187,18 @@ model Programme {
 }
 
 model Module {
-  id          String @id @default(cuid())
-  code        String @unique
+  id          String   @id @default(cuid())
+  code        String   @unique
   title       String
   programmeId String
   /// Weights the module in the degree result (UK modules are usually 15 or 30). Over 0 (CHECK).
-  credits     Int    @default(15)
+  credits     Int      @default(15)
+  /// Who added it on the Modules page, and when. Null for modules from before this was kept.
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  createdById String?
 
   programme   Programme     @relation(fields: [programmeId], references: [id])
+  createdBy   User?         @relation("ModuleCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
   assessments Assessment[]
   tutors      ModuleTutor[]
 

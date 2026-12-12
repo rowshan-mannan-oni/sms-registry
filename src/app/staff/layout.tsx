@@ -15,6 +15,7 @@ const STAFF_NAV: Record<StaffRole, readonly NavItem[]> = {
     { href: "/staff", label: "Dashboard" },
     { href: "/staff/students", label: "Students" },
     { href: "/staff/assessments", label: "Assessments" },
+    { href: "/staff/modules", label: "Modules" },
     { href: "/staff/accounts", label: "Accounts" },
   ],
   ACADEMIC: [
