@@ -51,8 +51,55 @@ export async function getMarksheet(assessmentId: string) {
 
 export type MarksheetRow = NonNullable<Awaited<ReturnType<typeof getMarksheet>>>[number];
 
-/** Every mark a student has, for the Registry: who entered it and who released it. */
-export function getStudentMarks(studentId: string) {
+const markEvent = {
+  id: true,
+  action: true,
+  fromScore: true,
+  toScore: true,
+  withheldReason: true,
+  withheldNote: true,
+  boardDate: true,
+  at: true,
+  actor: { select: { name: true } },
+} as const;
+
+/**
+ * An assessment's mark history for staff, newest first: every entry, change, clear,
+ * sign-off, publish, withhold and lift, with who and when.
+ * shortcut: the latest 200 events only; add paging if one assessment's history outgrows it.
+ */
+export function getAssessmentMarkHistory(assessmentId: string) {
+  return db.markEvent.findMany({
+    where: { assessmentId },
+    orderBy: { at: "desc" },
+    take: 200,
+    select: { ...markEvent, student: { select: { fullName: true, studentNumber: true } } },
+  });
+}
+
+export type AssessmentMarkEvent = Awaited<ReturnType<typeof getAssessmentMarkHistory>>[number];
+
+/**
+ * Every mark a student has, for the Registry: who entered it, who released it, and its
+ * history (newest first). A cleared draft has no mark, so its history is only on the
+ * assessment's.
+ */
+export async function getStudentMarks(studentId: string) {
+  const [marks, events] = await Promise.all([
+    findStudentMarks(studentId),
+    db.markEvent.findMany({
+      where: { studentId },
+      orderBy: { at: "desc" },
+      select: { ...markEvent, assessmentId: true },
+    }),
+  ]);
+  return marks.map((m) => ({
+    ...m,
+    history: events.filter((e) => e.assessmentId === m.assessment.id),
+  }));
+}
+
+function findStudentMarks(studentId: string) {
   return db.mark.findMany({
     where: { studentId },
     orderBy: [{ assessment: { deadline: "asc" } }],

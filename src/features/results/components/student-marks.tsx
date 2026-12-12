@@ -4,6 +4,7 @@ import { formatDate } from "@/lib/format";
 import { CLASSIFICATION_LABEL, MARK_STAGE, WITHHOLD_REASON } from "../display";
 import type { StudentMark } from "../queries";
 import { classify, markStage } from "../rules";
+import { MarkHistory } from "./mark-history";
 import { LiftWithholdDialog, WithholdResultsDialog } from "./release-dialogs";
 
 type Props = {
@@ -68,6 +69,15 @@ export function StudentMarks({ marks, feeHold, student, seenAt }: Props) {
                 <WithholdResultsDialog {...one} />
               )}
             </div>
+            {m.history.length > 0 && (
+              <details className="w-full">
+                {/* 44px tall, so it's an easy tap target on a phone. */}
+                <summary className="text-ledger flex min-h-11 cursor-pointer items-center text-[14px] font-semibold">
+                  History ({m.history.length})
+                </summary>
+                <MarkHistory events={m.history} />
+              </details>
+            )}
           </li>
         );
       })}
