@@ -13,6 +13,13 @@ import {
 } from "@/lib/errors";
 import { requireAssessmentAccess } from "./access";
 import { studentAccess } from "./queries";
+import {
+  expectedStudents,
+  notify,
+  studentUsers,
+  threadStudents,
+  tutorsOf,
+} from "@/features/notifications/service";
 import { deleteFile, saveFile } from "@/lib/storage";
 import {
   checkLaterDeadline,
@@ -136,25 +143,36 @@ export async function updateBrief(assessmentId: string, input: BriefInput) {
   });
 }
 
-/** Makes a draft visible to students. Refused once the deadline has passed. */
+/**
+ * Makes a draft visible to students, and tells the students expected to hand it in.
+ * Refused once the deadline has passed.
+ */
 export async function publishAssessment(assessmentId: string) {
   const now = new Date();
-  const { count } = await db.assessment.updateMany({
-    where: { id: assessmentId, status: "DRAFT", deadline: { gt: now } },
-    data: { status: "OPEN", publishedAt: now },
-  });
-  if (count === 0) {
-    const assessment = await db.assessment.findUnique({
-      where: { id: assessmentId },
-      select: { status: true },
+  return db.$transaction(async (tx) => {
+    const { count } = await tx.assessment.updateMany({
+      where: { id: assessmentId, status: "DRAFT", deadline: { gt: now } },
+      data: { status: "OPEN", publishedAt: now },
     });
-    if (!assessment) throw new NotFoundError("This assessment doesn't exist.");
-    if (assessment.status !== "DRAFT") {
-      throw new ConflictError("This assessment has already been published. Reload the page.");
+    if (count === 0) {
+      const assessment = await tx.assessment.findUnique({
+        where: { id: assessmentId },
+        select: { status: true },
+      });
+      if (!assessment) throw new NotFoundError("This assessment doesn't exist.");
+      if (assessment.status !== "DRAFT") {
+        throw new ConflictError("This assessment has already been published. Reload the page.");
+      }
+      throw new RuleError("The deadline has passed. Change the deadline before publishing.");
     }
-    throw new RuleError("The deadline has passed. Change the deadline before publishing.");
-  }
-  return { status: "OPEN" as const, publishedAt: now };
+    await notify(
+      tx,
+      "ASSESSMENT_PUBLISHED",
+      assessmentId,
+      await expectedStudents(tx, assessmentId),
+    );
+    return { status: "OPEN" as const, publishedAt: now };
+  });
 }
 
 /** Once students can see the brief, a change to its files is shown to them as "Updated". */
@@ -261,13 +279,16 @@ export async function moveDeadline(
   const problem = checkLaterDeadline(next, assessment.deadline, now);
   if (problem) throw new ValidationError({ deadline: [problem] });
 
-  // Only from the deadline this decision was about, so two moves at once can't both apply.
-  const { count } = await db.assessment.updateMany({
-    where: { id: assessmentId, deadline: assessment.deadline },
-    data: { deadline: next, deadlineMovedAt: now, deadlineMovedById: movedById },
+  return db.$transaction(async (tx) => {
+    // Only from the deadline this decision was about, so two moves at once can't both apply.
+    const { count } = await tx.assessment.updateMany({
+      where: { id: assessmentId, deadline: assessment.deadline },
+      data: { deadline: next, deadlineMovedAt: now, deadlineMovedById: movedById },
+    });
+    if (count === 0) throw new ConflictError(DEADLINE_RACE);
+    await notify(tx, "DEADLINE_MOVED", assessmentId, await expectedStudents(tx, assessmentId));
+    return { deadline: next };
   });
-  if (count === 0) throw new ConflictError(DEADLINE_RACE);
-  return { deadline: next };
 }
 
 /**
@@ -314,17 +335,20 @@ export async function grantExtension(
   if (problem) throw new ValidationError({ deadline: [problem] });
 
   const data = { deadline: next, reason, grantedAt: now, grantedById };
-  if (existing) {
-    const { count } = await db.extension.updateMany({
-      where: { id: existing.id, deadline: existing.deadline },
-      data,
-    });
-    if (count === 0) throw new ConflictError(DEADLINE_RACE);
-  } else {
-    // A parallel first grant makes this fail on the unique (student, assessment) → 409.
-    await db.extension.create({ data: { ...data, studentId, assessmentId } });
-  }
-  return { studentId, deadline: next };
+  return db.$transaction(async (tx) => {
+    if (existing) {
+      const { count } = await tx.extension.updateMany({
+        where: { id: existing.id, deadline: existing.deadline },
+        data,
+      });
+      if (count === 0) throw new ConflictError(DEADLINE_RACE);
+    } else {
+      // A parallel first grant makes this fail on the unique (student, assessment) → 409.
+      await tx.extension.create({ data: { ...data, studentId, assessmentId } });
+    }
+    await notify(tx, "EXTENSION_GRANTED", assessmentId, await studentUsers(tx, [studentId]));
+    return { studentId, deadline: next };
+  });
 }
 
 const RACE_MESSAGE = "Another upload for this assessment has just finished. Reload to see it.";
@@ -446,8 +470,29 @@ export async function postComment(
       throw new RuleError("Students can't see a draft, so comments open once it's published.");
     }
   }
-  return db.assessmentComment.create({
-    data: { assessmentId, authorId: viewer.userId, body: input.body },
-    select: { id: true, createdAt: true },
+  return db.$transaction(async (tx) => {
+    const comment = await tx.assessmentComment.create({
+      data: { assessmentId, authorId: viewer.userId, body: input.body },
+      select: { id: true, createdAt: true },
+    });
+    // A student's post is a question for the tutors; any post replies to the students
+    // already in the thread. `notify` skips the author.
+    if (viewer.studentId) {
+      await notify(
+        tx,
+        "COMMENT_QUESTION",
+        assessmentId,
+        await tutorsOf(tx, assessmentId),
+        viewer.userId,
+      );
+    }
+    await notify(
+      tx,
+      "COMMENT_REPLY",
+      assessmentId,
+      await threadStudents(tx, assessmentId),
+      viewer.userId,
+    );
+    return comment;
   });
 }

@@ -131,6 +131,8 @@ model User {
   markEvents     MarkEvent[]
   comments       AssessmentComment[]
   modulesCreated Module[]            @relation("ModuleCreatedBy")
+  notifications  Notification[]      @relation("NotificationRecipient")
+  notified       Notification[]      @relation("NotificationActor")
 }
 
 enum AccountAction {
@@ -361,6 +363,7 @@ model Assessment {
   extensions      Extension[]
   markEvents      MarkEvent[]
   comments        AssessmentComment[]
+  notifications   Notification[]
 
   @@index([moduleId])
   @@index([deadline])
@@ -499,4 +502,45 @@ model MarkEvent {
 
   @@index([studentId, assessmentId, at])
   @@index([assessmentId, at])
+}
+
+enum NotificationKind {
+  /// To students: a new assessment they're expected to hand in.
+  ASSESSMENT_PUBLISHED
+  /// To students: the deadline moved later.
+  DEADLINE_MOVED
+  /// To one student: they have an extension.
+  EXTENSION_GRANTED
+  /// To one student: their mark is published and they can see it.
+  MARKS_PUBLISHED
+  /// To the module's tutors: a student posted under the brief.
+  COMMENT_QUESTION
+  /// To students who posted in a thread: someone else posted after them.
+  COMMENT_REPLY
+  /// To the module's tutors: the exam board signed off marks, ready to publish.
+  MARKS_SIGNED_OFF
+}
+
+/// Something a user should know about, written in the same transaction as the change that
+/// caused it, one row per recipient. The wording and link are worked out when it's shown,
+/// so they follow the assessment's current title. Reminders (due soon, work to mark) are
+/// worked out on view instead, so they're never stored.
+model Notification {
+  id           String           @id @default(cuid())
+  userId       String
+  kind         NotificationKind
+  assessmentId String
+  /// Who caused it, where the wording names them (a comment's author).
+  actorId      String?
+  createdAt    DateTime         @default(now()) @db.Timestamptz(3)
+  /// Null until the user opens it or marks all as read.
+  readAt       DateTime?        @db.Timestamptz(3)
+
+  user       User       @relation("NotificationRecipient", fields: [userId], references: [id], onDelete: Restrict)
+  actor      User?      @relation("NotificationActor", fields: [actorId], references: [id], onDelete: Restrict)
+  assessment Assessment @relation(fields: [assessmentId], references: [id], onDelete: Restrict)
+
+  /// A user's list, newest first (cursor paging), and their unread count.
+  @@index([userId, createdAt(sort: Desc), id])
+  @@index([userId, readAt])
 }

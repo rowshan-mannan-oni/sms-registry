@@ -6,7 +6,9 @@ import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import { dateOnly, todayInLondon } from "@/lib/dates";
 import { ConflictError, NotFoundError, RuleError, ValidationError } from "@/lib/errors";
-import { planMarkChange, WITHHOLD_FROM, type MarkChange } from "./rules";
+import { listOverdueAccounts } from "@/features/fees/queries";
+import { notify, studentUsers, tutorsOf } from "@/features/notifications/service";
+import { feeHoldApplies, planMarkChange, WITHHOLD_FROM, type MarkChange } from "./rules";
 import type { MarksheetInput, ReleaseInput, SignOffInput } from "./schemas";
 
 const MARK_CHANGED =
@@ -101,6 +103,7 @@ export async function signOffMarks(
       { signedOffAt: new Date(), signedOffById, boardDate },
       { action: "SIGNED_OFF", boardDate, actorId: signedOffById },
     );
+    await notify(tx, "MARKS_SIGNED_OFF", assessmentId, await tutorsOf(tx, assessmentId));
     return { signedOff: marks.length };
   });
 }
@@ -218,6 +221,16 @@ export async function publishMarks(assessmentId: string, seenAt: Date, decidedBy
       { status: "PUBLISHED", publishedAt: now, decidedById },
       { action: "PUBLISHED", actorId: decidedById },
     );
+    // Only students who can see it now: a fee hold hides it, and saying "published"
+    // would give that away.
+    // shortcut: lifting a fee hold later doesn't notify; the mark simply appears.
+    const held = new Set(
+      (await listOverdueAccounts())
+        .filter((s) => feeHoldApplies(true, s.feeHoldWaivedAt))
+        .map((s) => s.id),
+    );
+    const visible = marks.map((m) => m.studentId).filter((id) => !held.has(id));
+    await notify(tx, "MARKS_PUBLISHED", assessmentId, await studentUsers(tx, visible));
     return { published: marks.length, awaitingSignOff };
   });
 }

@@ -547,6 +547,7 @@ async function main() {
       // Children before parents: foreign keys use ON DELETE RESTRICT. Mark history refuses
       // DELETE (append-only trigger), so the demo reset empties it with TRUNCATE.
       await tx.$executeRaw`TRUNCATE "MarkEvent"`;
+      await tx.notification.deleteMany();
       await tx.session.deleteMany();
       await tx.accountEvent.deleteMany();
       // These point at both students and staff users (marks: who entered and released them).
@@ -882,6 +883,45 @@ async function main() {
             authorId: staffIds[1],
             body: "A clear scan is fine. Make sure every label is readable, and put the diagram on its own page.",
             createdAt: new Date(asked.getTime() + 2 * 60 * 60 * 1000),
+          },
+        ],
+      });
+
+      // Notifications for what happened above, as the app would have written them. The
+      // tutor's question and sign-off are unread; Amelia has seen the answer; James hasn't
+      // opened his extension yet.
+      const userOf = async (fullName: string) =>
+        (await tx.user.findFirstOrThrow({ where: { student: { fullName } }, select: { id: true } }))
+          .id;
+      const answered = new Date(asked.getTime() + 2 * 60 * 60 * 1000);
+      await tx.notification.createMany({
+        data: [
+          {
+            userId: staffIds[1]!,
+            kind: "COMMENT_QUESTION",
+            assessmentId: assessmentIds.get("csReport")!,
+            actorId: asker.id,
+            createdAt: asked,
+          },
+          {
+            userId: asker.id,
+            kind: "COMMENT_REPLY",
+            assessmentId: assessmentIds.get("csReport")!,
+            actorId: staffIds[1]!,
+            createdAt: answered,
+            readAt: new Date(answered.getTime() + 30 * 60 * 1000),
+          },
+          {
+            userId: staffIds[1]!,
+            kind: "MARKS_SIGNED_OFF",
+            assessmentId: assessmentIds.get("dsProposal")!,
+            createdAt: officeHours(-6),
+          },
+          {
+            userId: await userOf("James O'Connor"),
+            kind: "EXTENSION_GRANTED",
+            assessmentId: assessmentIds.get("csProject")!,
+            createdAt: officeHours(-1),
           },
         ],
       });
