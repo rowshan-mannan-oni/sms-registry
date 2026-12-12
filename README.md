@@ -135,6 +135,8 @@ New and reset accounts get a temporary password, shown once, and must choose the
 
 Classifications are never stored; they're always worked out from the score.
 
+**Mark history.** Every change to a mark is recorded: entered, changed (old and new score), cleared, signed off (with the board's date), published, withheld (with the reason) and lifted, each with who did it and when. Staff see it under **History** on the assessment's Marks tab, and per mark on the student's record. The history can't be edited or deleted: the database refuses any change to it.
+
 ## Dashboard
 
 The staff dashboard lists what needs attention, for the signed-in role:
@@ -202,13 +204,15 @@ erDiagram
   Assessment ||--o{ Submission : receives
   Assessment ||--o{ Mark : marked_by
   Assessment ||--o{ Extension : extends
+  Student ||--o{ MarkEvent : mark_history
+  Assessment ||--o{ MarkEvent : mark_history
   Student ||--o{ Extension : granted
   Student |o--o| User : signs_in_as
   User ||--o{ Session : has
   User ||--o{ AccountEvent : history
 ```
 
-Staff users are also recorded as the author of status changes, charges, payments, voids, marks, extensions, deadline moves and account events. The full schema, with comments on each field, is in [`prisma/schema.prisma`](prisma/schema.prisma).
+Staff users are also recorded as the author of status changes, charges, payments, voids, marks, mark history, extensions, deadline moves and account events. The full schema, with comments on each field, is in [`prisma/schema.prisma`](prisma/schema.prisma).
 
 ## What I'd do next
 
@@ -216,7 +220,7 @@ Staff users are also recorded as the author of status changes, charges, payments
 - **Refund a credit.** An overpaid account shows as "in credit", but paying the money back isn't recorded yet. A refund entry (amount, date, reference) would reduce the credit, with the same void rule as payments.
 - **Instalment plans.** Tuition is one charge with one due date. Splitting it into instalments (e.g. Oct / Jan / Apr, or Student Loan Company portions) would make "overdue" apply to each instalment.
 - **Upload straight to storage.** Files go through the app's server, so they're capped at 4 MB (Vercel refuses request bodies over 4.5 MB). Uploading from the browser directly to file storage would lift the cap.
-- **Mark history.** A mark records who entered it and who released or withheld it. An audit trail of every change, and second marking/moderation, are the next steps.
+- **Moderation.** Every mark change is now recorded, but there's no second check. The next step is moderation: another tutor of the module reviews a sample of marks before the exam board can sign them off.
 - **Module and degree classification.** Each mark is classified on its own, as the brief asks. Weighted module marks and a final degree classification need credit weightings.
 - **Richer briefs.** A brief is plain text (paragraphs, lists and links) plus files. Headings and bold, scheduled publishing, and a comment thread per assessment would make it closer to a full learning platform. Each needs a safe-HTML policy or a notification channel first.
 - **Assessments per session.** An assessment belongs to a module, not to a session, so "who should submit" means students on the programme who enrolled before the deadline.
