@@ -651,6 +651,23 @@ flowchart LR
 
 Every error goes back in one shape, `{ error: { code, message, fields? } }`. Because the history rows and notifications are written in the same transaction as the change, a refused or failed change leaves neither behind.
 
+## How I used AI
+
+I planned and directed this project; Claude Code (an AI coding assistant) carried out the work within the plan and rules I set.
+
+- **The plan was mine.** Before any code, I worked through the brief and decided the scope, the data model's key choices, the business rules, the UK university conventions to follow, and the order of the phases. Claude turned those decisions into written plan documents, which I reviewed and corrected. I kept the plan up to date as decisions changed.
+- **I set how Claude worked:**
+  - one branch and one pull request per phase, which I reviewed before merging, and nothing committed to `main`;
+  - a design direction I chose ("the Registry's filing room"), with a rule against generic, template-looking UI;
+  - every feature checked against the real database, not assumed to work.
+- **Decisions I made along the way**, for example:
+  - real sign-in with a small auth of my own instead of Auth.js, because Auth.js password sessions can't be revoked (a withdrawn student would stay signed in);
+  - two staff roles, Registry and Academic, because the person who enrols students shouldn't also set and mark coursework;
+  - the academic publishes results, not the Registry, and overdue fees hide them automatically;
+  - one account rule instead of a Super Admin: nobody manages accounts at their own level;
+  - pages organised by module, history lists that can't grow without limit, instant notifications, and readable colours.
+- **How I checked the work:** unit tests for the rules, end-to-end scripts for every feature (each role, two people acting at once, the database's own rules), screenshots on desktop, phone and dark mode, and my own review. That review caught real problems: a database default that would have left a student's login behind after its record was deleted, a loading screen that turned "not found" pages into normal ones, and layout issues such as a stray scrollbar and a table that grew sideways with every assessment.
+
 ## What I'd do next
 
 - **Email the sign-in instead of showing it.** Today Registry sees a temporary password once (after enrolling, creating an academic, or a reset) and hands it over. With an email service, an "Email sign-in link" button would send the student a one-time link (valid for a day, single use) to set their own password. The link is sent instead of the password itself, so no working password ever sits in an inbox. The same button would replace a forgotten password.
