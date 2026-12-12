@@ -245,7 +245,7 @@ Some lists stay whole because something else bounds them: a student's own record
 
 ## Data model
 
-19 tables. Two diagrams keep it readable: the records themselves, then the accounts and who did what. Each table shows its key fields only; every table also has an `id`, and most have a creation time. The full schema, with a comment on each field, is in [`prisma/schema.prisma`](prisma/schema.prisma).
+19 tables. Two diagrams keep it readable: the records themselves, then the accounts and who did what. Each table shows its key fields only; most tables also have an `id` and a creation time (`ModuleTutor` is keyed by module and tutor, `StudentNumberCounter` by year). The full schema, with a comment on each field, is in [`prisma/schema.prisma`](prisma/schema.prisma).
 
 ### Records: students, fees, teaching and results
 
