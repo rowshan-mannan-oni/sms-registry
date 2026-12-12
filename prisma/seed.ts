@@ -158,15 +158,17 @@ const briefs: Partial<Record<AssessmentKey, { text: string; files?: string[]; up
     csReport: {
       text: `Design a relational database for a small lending library and justify your design in a written report.
 
+## What to include
 Your report should include:
-- an entity-relationship diagram with every entity, attribute and relationship
-- the tables in third normal form, with primary and foreign keys
+- an **entity-relationship diagram** with every entity, attribute and relationship
+- the tables in **third normal form**, with primary and foreign keys
 - three SQL queries the library would run every day, with their results
-- a short reflection (about 300 words) on what you would change for 10,000 members
+- a short reflection (about 300 words) on what you would change for *10,000 members*
 
-Length: 2,000 words, excluding the diagram, SQL and references. Use Harvard referencing.
+## Length and format
+Length: **2,000 words**, excluding the diagram, SQL and references. Use Harvard referencing.
 
-Submit one PDF or Word file. The marking criteria are in the file below.
+Submit **one PDF or Word file**. The marking criteria are in the file below.
 
 Further reading: https://www.postgresql.org/docs/current/ddl.html`,
       files: ["Database Design Report - brief.pdf", "Marking criteria.pdf"],
@@ -553,6 +555,7 @@ async function main() {
       await tx.feeCharge.deleteMany();
       await tx.mark.deleteMany();
       await tx.extension.deleteMany();
+      await tx.assessmentComment.deleteMany();
       await tx.assessment.updateMany({ data: { deadlineMovedAt: null, deadlineMovedById: null } });
       await tx.student.updateMany({ data: { feeHoldWaivedAt: null, feeHoldWaivedById: null } });
       await tx.moduleTutor.deleteMany();
@@ -855,6 +858,29 @@ async function main() {
           });
         }
       }
+
+      // A question under the Database Design Report yesterday, answered by the tutor.
+      const asker = await tx.user.findFirstOrThrow({
+        where: { student: { fullName: "Amelia Clarke" } },
+        select: { id: true },
+      });
+      const asked = officeHours(-1);
+      await tx.assessmentComment.createMany({
+        data: [
+          {
+            assessmentId: assessmentIds.get("csReport")!,
+            authorId: asker.id,
+            body: "Can the ER diagram be drawn by hand and scanned, or does it have to be made in a tool?",
+            createdAt: asked,
+          },
+          {
+            assessmentId: assessmentIds.get("csReport")!,
+            authorId: staffIds[1],
+            body: "A clear scan is fine. Make sure every label is readable, and put the diagram on its own page.",
+            createdAt: new Date(asked.getTime() + 2 * 60 * 60 * 1000),
+          },
+        ],
+      });
     },
     { timeout: 30_000 },
   );

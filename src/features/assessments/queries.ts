@@ -285,3 +285,36 @@ export function listRecentLateSubmissions(
     },
   });
 }
+
+/** A student's status if they may see this assessment (as on their assignment page), else null. */
+export async function studentAccess(studentId: string, assessmentId: string) {
+  const student = await studentScope(studentId);
+  const visible = await db.assessment.count({ where: { id: assessmentId, ...visibleTo(student) } });
+  return visible ? student : null;
+}
+
+/**
+ * The comments under a brief, oldest first, with who wrote them and whether they're staff.
+ * shortcut: the latest 200 only; add paging if a thread outgrows it.
+ */
+export async function listComments(assessmentId: string) {
+  const comments = await db.assessmentComment.findMany({
+    where: { assessmentId },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    take: 200,
+    select: {
+      id: true,
+      body: true,
+      createdAt: true,
+      author: { select: { name: true, role: true, student: { select: { fullName: true } } } },
+    },
+  });
+  return comments.reverse().map(({ author, ...c }) => ({
+    ...c,
+    // A CHECK guarantees staff have a name and students a record.
+    author: author.name ?? author.student!.fullName,
+    staff: author.role !== "STUDENT",
+  }));
+}
+
+export type AssessmentCommentView = Awaited<ReturnType<typeof listComments>>[number];

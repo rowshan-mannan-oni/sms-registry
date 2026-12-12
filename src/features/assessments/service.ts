@@ -1,10 +1,18 @@
 // Use cases that change assessments and submissions.
 
 import { randomUUID } from "node:crypto";
-import type { AssessmentStatus } from "@/generated/prisma/enums";
+import type { AssessmentStatus, Role } from "@/generated/prisma/enums";
 import { db } from "@/lib/db";
 import { fromLondonDateTime } from "@/lib/dates";
-import { ConflictError, NotFoundError, RuleError, ValidationError } from "@/lib/errors";
+import {
+  ConflictError,
+  ForbiddenError,
+  NotFoundError,
+  RuleError,
+  ValidationError,
+} from "@/lib/errors";
+import { requireAssessmentAccess } from "./access";
+import { studentAccess } from "./queries";
 import { deleteFile, saveFile } from "@/lib/storage";
 import {
   checkLaterDeadline,
@@ -17,6 +25,7 @@ import type {
   AssessmentInput,
   AssessmentStatusInput,
   BriefInput,
+  CommentInput,
   ExtensionInput,
   MoveDeadlineInput,
 } from "./schemas";
@@ -409,4 +418,36 @@ export async function submitWork(studentId: string, assessmentId: string, upload
     isLate: decision.isLate,
     attemptCount: (existing?.attemptCount ?? 0) + 1,
   };
+}
+
+/**
+ * Posts under a published brief: an enrolled student who can see it, or one of the
+ * module's tutors. The Registry reads but doesn't post (it views assessments read-only).
+ * Anyone who can't see the assessment gets 404, as everywhere else.
+ */
+export async function postComment(
+  viewer: { role: Role; userId: string; studentId: string | null },
+  assessmentId: string,
+  input: CommentInput,
+) {
+  if (viewer.role === "REGISTRY") {
+    throw new ForbiddenError("The Registry can read the comments but not post them.");
+  }
+  if (viewer.studentId) {
+    const student = await studentAccess(viewer.studentId, assessmentId);
+    if (!student) throw new NotFoundError("This assessment doesn't exist.");
+    if (student.status !== "ENROLLED") {
+      throw new RuleError("Only enrolled students can post comments.");
+    }
+  } else {
+    await requireAssessmentAccess(viewer, assessmentId);
+    const { status } = await findAssessment(assessmentId);
+    if (status === "DRAFT") {
+      throw new RuleError("Students can't see a draft, so comments open once it's published.");
+    }
+  }
+  return db.assessmentComment.create({
+    data: { assessmentId, authorId: viewer.userId, body: input.body },
+    select: { id: true, createdAt: true },
+  });
 }

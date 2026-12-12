@@ -9,6 +9,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { apiRequest, type ApiError } from "@/lib/api-client";
 import { MAX_INSTRUCTIONS_LENGTH } from "../brief";
+import { BriefToolbar } from "./brief-toolbar";
 
 type Module = { id: string; code: string; title: string; programme: { code: string } };
 
@@ -93,17 +94,20 @@ export function BriefEditor({ id, title, instructions, weight, draft }: Props) {
       <FormField
         name="instructions"
         label="Instructions"
-        hint="Leave a blank line between paragraphs. Start a line with “- ” or “1. ” for a list. Links work as typed."
+        hint="Select text and use the buttons, or type the marks: **bold**, *italic*, “## ” for a heading, “- ” or “1. ” for a list. Leave a blank line between paragraphs. Links work as typed."
         errors={errorsFor("instructions")}
       >
         {(control) => (
-          <Textarea
-            {...control}
-            defaultValue={instructions}
-            maxLength={MAX_INSTRUCTIONS_LENGTH}
-            rows={16}
-            className="min-h-80 text-base leading-[1.6] md:text-base"
-          />
+          <>
+            <BriefToolbar textareaId={control.id} />
+            <Textarea
+              {...control}
+              defaultValue={instructions}
+              maxLength={MAX_INSTRUCTIONS_LENGTH}
+              rows={16}
+              className="min-h-80 text-base leading-[1.6] md:text-base"
+            />
+          </>
         )}
       </FormField>
 

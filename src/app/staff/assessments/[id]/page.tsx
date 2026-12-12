@@ -17,9 +17,10 @@ import {
   MoveDeadlineDialog,
 } from "@/features/assessments/components/deadline-dialogs";
 import { BriefText } from "@/features/assessments/components/brief-text";
+import { CommentThread } from "@/features/assessments/components/comment-thread";
 import { PublishDialog } from "@/features/assessments/components/publish-dialog";
 import { ASSESSMENT_STATUS, dueWording, SUBMITTED } from "@/features/assessments/display";
-import { getAssessmentDetail } from "@/features/assessments/queries";
+import { getAssessmentDetail, listComments } from "@/features/assessments/queries";
 import { ENROLMENT_STATUS } from "@/features/students/display";
 import { todayInLondon, toLondonDateTime } from "@/lib/dates";
 import { formatDate, formatDateTime, formatFileSize } from "@/lib/format";
@@ -53,6 +54,7 @@ export default async function AssessmentPage({ params, searchParams }: Props) {
         }))
       : null;
   const history = marksheet ? await getAssessmentMarkHistory(assessment.id) : [];
+  const comments = tab === "brief" ? await listComments(assessment.id) : [];
 
   const awaitingSignOff =
     marksheet?.filter((r) => r.mark?.status === "DRAFT" && !r.mark.signedOffAt).length ?? 0;
@@ -309,6 +311,18 @@ export default async function AssessmentPage({ params, searchParams }: Props) {
               <p className="text-muted-ink">No files.</p>
             )}
           </section>
+          <CommentThread
+            assessmentId={assessment.id}
+            comments={comments}
+            canPost={academic && assessment.status !== "DRAFT"}
+            closedNote={
+              assessment.status === "DRAFT"
+                ? "Comments open once the assessment is published."
+                : role === "REGISTRY"
+                  ? "The Registry can read comments but not post them."
+                  : undefined
+            }
+          />
         </div>
       ) : tab === "work" ? (
         studentWork

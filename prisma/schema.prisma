@@ -129,6 +129,7 @@ model User {
   extensions     Extension[]    @relation("ExtensionGrantedBy")
   marksSignedOff Mark[]         @relation("MarkSignedOffBy")
   markEvents     MarkEvent[]
+  comments       AssessmentComment[]
 }
 
 enum AccountAction {
@@ -354,9 +355,25 @@ model Assessment {
   attachments     AssessmentAttachment[]
   extensions      Extension[]
   markEvents      MarkEvent[]
+  comments        AssessmentComment[]
 
   @@index([moduleId])
   @@index([deadline])
+}
+
+/// A question or answer under a published brief, by a student on it or one of the module's
+/// tutors. Plain text, 1–2,000 characters and not blank (CHECK). Never edited or deleted.
+model AssessmentComment {
+  id           String   @id @default(cuid())
+  assessmentId String
+  authorId     String
+  body         String
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+
+  assessment Assessment @relation(fields: [assessmentId], references: [id], onDelete: Restrict)
+  author     User       @relation(fields: [authorId], references: [id], onDelete: Restrict)
+
+  @@index([assessmentId, createdAt])
 }
 
 /// One per student per assessment. A resubmission replaces the file and increments attemptCount.

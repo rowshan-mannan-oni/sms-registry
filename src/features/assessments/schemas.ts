@@ -89,3 +89,14 @@ export const assessmentStatusSchema = z.object({
 });
 
 export type AssessmentStatusInput = z.infer<typeof assessmentStatusSchema>;
+
+/** A question or answer under the brief: plain text. */
+export const commentSchema = z.object({
+  body: z
+    .string()
+    .trim()
+    .min(1, { error: "Write your question or comment." })
+    .max(2000, { error: "Keep it under 2,000 characters." }),
+});
+
+export type CommentInput = z.infer<typeof commentSchema>;
