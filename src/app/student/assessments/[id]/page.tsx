@@ -7,7 +7,8 @@ import { AttachmentList } from "@/features/assessments/components/attachment-lis
 import { BriefText } from "@/features/assessments/components/brief-text";
 import { HandInReceipt } from "@/features/assessments/components/hand-in-receipt";
 import { ASSESSMENT_STATUS, dueWording } from "@/features/assessments/display";
-import { getStudentAssessment } from "@/features/assessments/queries";
+import { CommentThread } from "@/features/assessments/components/comment-thread";
+import { getStudentAssessment, listComments } from "@/features/assessments/queries";
 import { requireStudent } from "@/features/auth/guards";
 import { formatDate, formatDateTime } from "@/lib/format";
 
@@ -25,6 +26,7 @@ export default async function StudentAssessmentPage({ params }: Props) {
   const found = await getStudentAssessment(studentId, (await params).id);
   if (!found) notFound();
   const { student, assessment: a } = found;
+  const comments = await listComments(a.id);
   const status = ASSESSMENT_STATUS[a.status];
   // Edited after publishing: say so, so students re-read it.
   const updated = a.briefUpdatedAt && a.publishedAt && a.briefUpdatedAt > a.publishedAt;
@@ -84,6 +86,13 @@ export default async function StudentAssessmentPage({ params }: Props) {
           assessment={{ ...a, programmeId: a.module.programmeId }}
           student={student}
           submission={a.submission}
+        />
+
+        <CommentThread
+          assessmentId={a.id}
+          comments={comments}
+          canPost={student.status === "ENROLLED"}
+          closedNote="Only enrolled students can post."
         />
       </div>
     </div>

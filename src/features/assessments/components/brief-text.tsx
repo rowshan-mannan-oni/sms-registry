@@ -18,7 +18,12 @@ export function BriefText({ text }: { text: string }) {
   return (
     <div className="flex max-w-[68ch] flex-col gap-4 text-base leading-[1.6]">
       {blocks.map((block, i) =>
-        block.type === "paragraph" ? (
+        block.type === "heading" ? (
+          // h3: the page has its h1 and the brief section's h2 above.
+          <h3 key={i} className="mt-2 text-lg font-semibold">
+            <InlineText parts={block.content} />
+          </h3>
+        ) : block.type === "paragraph" ? (
           <p key={i}>
             {block.lines.map((line, j) => (
               <Fragment key={j}>
@@ -51,19 +56,29 @@ function List({ numbered, children }: { numbered: boolean; children: React.React
 }
 
 function InlineText({ parts }: { parts: Inline[] }) {
-  return parts.map((part, i) =>
-    "href" in part ? (
-      // Links a tutor typed; nofollow and noreferrer because they point off our site.
-      <a
-        key={i}
-        href={part.href}
-        rel="nofollow noreferrer"
-        className="text-ledger font-semibold [overflow-wrap:anywhere] underline underline-offset-4"
-      >
-        {part.text}
-      </a>
-    ) : (
-      <Fragment key={i}>{part.text}</Fragment>
-    ),
+  return parts.map((part, i) => (
+    <Styled key={i} part={part}>
+      <Linked part={part} />
+    </Styled>
+  ));
+}
+
+function Styled({ part, children }: { part: Inline; children: React.ReactNode }) {
+  const italic = part.italic ? <em>{children}</em> : children;
+  return part.bold ? <strong className="font-semibold">{italic}</strong> : italic;
+}
+
+function Linked({ part }: { part: Inline }) {
+  return part.href ? (
+    // Links a tutor typed; nofollow and noreferrer because they point off our site.
+    <a
+      href={part.href}
+      rel="nofollow noreferrer"
+      className="text-ledger font-semibold [overflow-wrap:anywhere] underline underline-offset-4"
+    >
+      {part.text}
+    </a>
+  ) : (
+    part.text
   );
 }
