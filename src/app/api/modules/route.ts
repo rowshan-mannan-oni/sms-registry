@@ -1,10 +1,16 @@
-import { listAllModules } from "@/features/modules/queries";
+import { z } from "zod";
+import { listModules } from "@/features/modules/queries";
 import { moduleSchema } from "@/features/modules/schemas";
 import { createModule } from "@/features/modules/service";
-import { apiHandler, created, parseBody } from "@/lib/api";
+import { apiHandler, created, parseBody, parseQuery } from "@/lib/api";
+import { pageParam } from "@/lib/paging";
 
-/** GET /api/modules : every module, with its programme, tutors and how many assessments. */
-export const GET = apiHandler("REGISTRY", async () => listAllModules());
+const query = z.object({ page: pageParam });
+
+/** GET /api/modules?page= : 20 modules a page, with programme, tutors and assessment count, as `{ modules, total, page, pageCount, pageSize }`. */
+export const GET = apiHandler("REGISTRY", async (request) =>
+  listModules(parseQuery(request, query).page),
+);
 
 /** POST /api/modules : `{ code, title, programmeId, credits }`. A used code is 409. */
 export const POST = apiHandler("REGISTRY", async (request, { session }) =>

@@ -1,11 +1,15 @@
 // Read-only queries for modules.
 
 import { db } from "@/lib/db";
+import { pageWindow } from "@/lib/paging";
 
-/** Every module for the Registry's Modules page, by code, with its tutors and assessments. */
-export function listAllModules() {
-  return db.module.findMany({
+/** One page of modules for the Registry's Modules page, by code, with tutors and assessments. */
+export async function listModules(requestedPage = 1) {
+  const { skip, ...paging } = pageWindow(await db.module.count(), requestedPage);
+  const modules = await db.module.findMany({
     orderBy: { code: "asc" },
+    skip,
+    take: paging.pageSize,
     select: {
       id: true,
       code: true,
@@ -18,6 +22,7 @@ export function listAllModules() {
       _count: { select: { assessments: true } },
     },
   });
+  return { modules, ...paging };
 }
 
-export type ModuleRow = Awaited<ReturnType<typeof listAllModules>>[number];
+export type ModuleRow = Awaited<ReturnType<typeof listModules>>["modules"][number];
