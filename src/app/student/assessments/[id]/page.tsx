@@ -9,6 +9,7 @@ import { HandInReceipt } from "@/features/assessments/components/hand-in-receipt
 import { ASSESSMENT_STATUS, dueWording } from "@/features/assessments/display";
 import { CommentThread } from "@/features/assessments/components/comment-thread";
 import { getStudentAssessment, listComments } from "@/features/assessments/queries";
+import { cursorParam } from "@/lib/paging";
 import { requireStudent } from "@/features/auth/guards";
 import { formatDate, formatDateTime } from "@/lib/format";
 
@@ -21,12 +22,14 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 /** The brief, the tutor's files and "Your work". Only the session's own student, only published. */
-export default async function StudentAssessmentPage({ params }: Props) {
+export default async function StudentAssessmentPage({ params, searchParams }: Props) {
   const { studentId } = await requireStudent();
   const found = await getStudentAssessment(studentId, (await params).id);
   if (!found) notFound();
   const { student, assessment: a } = found;
-  const comments = await listComments(a.id);
+  // `?comments=` holds the cursor for earlier comments (the oldest already seen).
+  const commentsCursor = cursorParam.parse((await searchParams).comments);
+  const thread = await listComments(a.id, commentsCursor);
   const status = ASSESSMENT_STATUS[a.status];
   // Edited after publishing: say so, so students re-read it.
   const updated = a.briefUpdatedAt && a.publishedAt && a.briefUpdatedAt > a.publishedAt;
@@ -90,8 +93,14 @@ export default async function StudentAssessmentPage({ params }: Props) {
 
         <CommentThread
           assessmentId={a.id}
-          comments={comments}
+          comments={thread.comments}
           canPost={student.status === "ENROLLED"}
+          earlierHref={
+            thread.earlier
+              ? `/student/assessments/${a.id}?comments=${thread.earlier}#comments-heading`
+              : undefined
+          }
+          newestHref={commentsCursor && `/student/assessments/${a.id}#comments-heading`}
           closedNote="Only enrolled students can post."
         />
       </div>

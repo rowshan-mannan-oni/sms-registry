@@ -143,7 +143,7 @@ Classifications are never stored; they're always worked out from the score.
 
 **Module and degree results.** Each assessment has a **weight** (its share of the module mark, set by the academic on the brief), and each module has **credits**. A module mark is the weighted average of its assessments, rounded, once the weights add up to 100% and every mark is published; until then the module shows how much is counted so far. The overall result is the credit-weighted average of the completed modules, marked provisional until all are complete. **Every module must be passed**: a failed module makes the overall a Fail. Both use the same bands as single marks. Only published marks count, never withheld ones. Students see this on **Results** (counting only what they can see, so nothing under a fee hold); Registry sees it on the student's record, from all published marks. A module's weights can't add up to more than 100%.
 
-**Mark history.** Every change to a mark is recorded: entered, changed (old and new score), cleared, signed off (with the board's date), published, withheld (with the reason) and lifted, each with who did it and when. Staff see it under **History** on the assessment's Marks tab, and per mark on the student's record. The history can't be edited or deleted: the database refuses any change to it.
+**Mark history.** Every change to a mark is recorded: entered, changed (old and new score), cleared, signed off (with the board's date), published, withheld (with the reason) and lifted, each with who did it and when. Staff see it under **History** on the assessment's Marks tab (newest first, 20 at a time), and per mark on the student's record. The history can't be edited or deleted: the database refuses any change to it.
 
 ## Dashboard
 
@@ -153,6 +153,18 @@ The staff dashboard lists what needs attention, for the signed-in role:
 - **Academic:** **deadlines in the next 7 days** (with how many have handed in), work **awaiting marking** after the deadline, **marks not published** (how many are signed off and ready), and **late work** from the last 14 days.
 
 Every item links to the record or assessment it's about. Balances are worked out on every load, so a payment shows up at once.
+
+## Long lists
+
+Some lists only ever grow: every mark change adds a history row, every question adds a comment, and closed assessments and staff accounts pile up year after year. None of them loads in full:
+
+- **Logs (mark history, comments)** come 20 at a time with **Newest / Older** links. The link carries the id of the last row shown (`?history=` and `?comments=` on the page, `?before=` on the API), so a new entry never shifts a page or shows a row twice, and each page costs the same however long the log gets. An id from another assessment is ignored. Comments show the newest 20, oldest first so the conversation reads down, and the form to post is on the newest page.
+- **Archives (closed assessments, staff accounts)** have numbered pages of 20 (`?page=`). Drafts and open assessments stay in full above the closed ones: they're the current work.
+- **The dashboard** shows the first 10 of each list, with "Show all N" to expand that one list.
+
+The APIs return the same pages: `GET /api/assessments?page=` gives `{ current, closed, closedPaging }`, `GET /api/staff-accounts?page=` gives `{ accounts, total, page, pageCount, pageSize }`, and the history and comments routes give `{ events, older }` and `{ comments, earlier }`, where the second field is the id to pass as `before` (or null at the end).
+
+Some lists stay whole because something else bounds them: a student's own records (status history, fees, assessments, results) and an assessment's marksheet and student work grow with one student or one cohort, not over time. Old sessions are deleted at each sign-in.
 
 ## Design decisions and assumptions
 
@@ -235,4 +247,5 @@ Staff users are also recorded as the author of status changes, charges, payments
 - **Year weighting, resits and compensation.** Module and degree results use weights and credits, but every year counts the same, and a failed module stays failed. Next: a year/level on each module with year weights (e.g. Year 2 40%, Year 3 60%), resit marks (usually capped at 40), and condoning a narrow fail.
 - **Edit modules and add programmes.** The Registry can add a module, but not yet rename one, change its credits or add a programme. Changing credits changes degree results at once, so it would need a recorded reason.
 - **Notifications and scheduled publishing.** Nobody is told about a new question or answer yet; with an email service, the module's tutors would get new questions and the asker the answer. A draft could also be given a time to publish itself.
+- **Search on the archives.** Closed assessments and accounts are paged, but finding an old one means paging through. A search box (title or module code, or a name) would go straight to it.
 - **Assessments per session.** An assessment belongs to a module, not to a session, so "who should submit" means students on the programme who enrolled before the deadline.

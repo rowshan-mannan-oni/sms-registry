@@ -33,6 +33,33 @@ export function Pagination({ page, pageCount, total, pageSize, hrefFor }: Props)
   );
 }
 
+/**
+ * For logs paged by cursor: "Newer" back to the start, "Older" to the next page. Plain
+ * links, like Pagination. Shows nothing when everything fits on one page.
+ */
+export function CursorPagination({
+  newestHref,
+  olderHref,
+  label = "History pages",
+}: {
+  /** Set when this isn't the newest page. */
+  newestHref?: string;
+  olderHref?: string;
+  label?: string;
+}) {
+  if (!newestHref && !olderHref) return null;
+  return (
+    <nav aria-label={label} className="flex justify-end gap-2">
+      <PageLink href={newestHref} label="Newest entries">
+        Newest
+      </PageLink>
+      <PageLink href={olderHref} label="Older entries">
+        Older
+      </PageLink>
+    </nav>
+  );
+}
+
 function PageLink({ href, label, children }: { href?: string; label: string; children: string }) {
   const className = cn(
     "border-border inline-flex h-9 items-center rounded-lg border px-3 font-semibold max-sm:h-11",

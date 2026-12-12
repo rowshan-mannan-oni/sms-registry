@@ -1,7 +1,9 @@
 // Read-only queries for marks and results.
 
 import { getStudentAccount } from "@/features/fees/queries";
+import { PAGE_SIZE } from "@/lib/config";
 import { db } from "@/lib/db";
+import { splitPage } from "@/lib/paging";
 import { tutorScope, type StaffViewer } from "@/features/assessments/access";
 import { degreeResult, feeHoldApplies, moduleResult } from "./rules";
 
@@ -64,20 +66,29 @@ const markEvent = {
 } as const;
 
 /**
- * An assessment's mark history for staff, newest first: every entry, change, clear,
- * sign-off, publish, withhold and lift, with who and when.
- * shortcut: the latest 200 events only; add paging if one assessment's history outgrows it.
+ * One page of an assessment's mark history for staff, newest first: every entry, change,
+ * clear, sign-off, publish, withhold and lift, with who and when. `before` is the last
+ * event of the previous page (cursor paging, as the log only grows); `older` starts the
+ * next one, or is null at the start of the history. A cursor from another assessment or
+ * an unknown one means the newest page.
  */
-export function getAssessmentMarkHistory(assessmentId: string) {
-  return db.markEvent.findMany({
+export async function getAssessmentMarkHistory(assessmentId: string, before?: string) {
+  const known =
+    before !== undefined && (await db.markEvent.count({ where: { id: before, assessmentId } })) > 0;
+  const rows = await db.markEvent.findMany({
     where: { assessmentId },
-    orderBy: { at: "desc" },
-    take: 200,
+    orderBy: [{ at: "desc" }, { id: "desc" }],
+    take: PAGE_SIZE + 1,
+    ...(known && { cursor: { id: before }, skip: 1 }),
     select: { ...markEvent, student: { select: { fullName: true, studentNumber: true } } },
   });
+  const { items, next } = splitPage(rows);
+  return { events: items, older: next };
 }
 
-export type AssessmentMarkEvent = Awaited<ReturnType<typeof getAssessmentMarkHistory>>[number];
+export type AssessmentMarkEvent = Awaited<
+  ReturnType<typeof getAssessmentMarkHistory>
+>["events"][number];
 
 /**
  * Every mark a student has, for the Registry: who entered it, who released it, and its
