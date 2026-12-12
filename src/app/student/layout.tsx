@@ -5,6 +5,8 @@ import { SignOutButton } from "@/components/shell/sign-out-button";
 import { UserMenu } from "@/components/shell/user-menu";
 import { Wordmark } from "@/components/shell/wordmark";
 import { requireStudent } from "@/features/auth/guards";
+import { NotificationBell } from "@/features/notifications/components/notification-bell";
+import { countForBell } from "@/features/notifications/queries";
 import { parseTheme, THEME_COOKIE } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 
@@ -27,6 +29,7 @@ export default async function StudentLayout({ children }: LayoutProps<"/student"
         <div className="mx-auto flex h-14 max-w-[760px] items-center justify-between gap-3 px-4">
           <Wordmark href="/student" />
           <div className="flex min-w-0 items-center gap-2">
+            <NotificationBell href="/student/notifications" initial={await countForBell(session)} />
             <UserMenu user={user} theme={theme} placement="header" />
             <SignOutButton className="shrink-0" />
           </div>

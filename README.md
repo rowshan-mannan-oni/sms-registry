@@ -107,7 +107,7 @@ The seed loads 3 programmes, 12 students, fees, assessments, submissions and mar
 | Daniel Okafor | Completed last session, paid by a sponsor, final mark published. |
 | Ethan Patel | An ordinary enrolled student with no marks yet. |
 
-Suggested path: sign in as **Registry** and start from the dashboard, then Oliver's record (fees, results, the "Show results anyway" switch). Sign in as **Academic**, open **My modules**, then CS4002 Database Systems: look at its Overview, Students and Questions tabs, then open *Database Design Report* from the Assessments tab and enter marks on the Marks tab. As **Registry**, record the exam board's sign-off on the same tab; then, as **Academic**, publish them. Finally sign in as a student to see what they see.
+Suggested path: sign in as **Registry** and start from the dashboard, then Oliver's record (fees, results, the "Show results anyway" switch). Sign in as **Academic**, open **My modules**, then CS4002 Database Systems: look at its Overview, Students and Questions tabs, then open *Database Design Report* from the Assessments tab and enter marks on the Marks tab. As **Registry**, record the exam board's sign-off on the same tab; then, as **Academic**, publish them. Finally sign in as a student to see what they see. The demo academic's bell already has a question and a sign-off waiting, and James O'Connor's has his extension.
 
 ## Modules
 
@@ -122,6 +122,23 @@ Modules are the way in to everything about teaching and results.
 - **Students** see **My modules**: their programme's modules, with what's left to hand in or the module mark so far. A module's page has its assessments (grouped by what to do first), their published marks and module mark, and the questions on assessments they can see. Their **Overview** keeps the overall (degree) result.
 - The old lists (`/staff/assessments`, `/student/assessments`, `/student/results`) redirect to My modules. The APIs are unchanged; `GET /api/modules` now also answers academics, with their own modules.
 - Another academic's module, or a module of another programme, answers "not found".
+
+## Notifications
+
+Academics and students have a **bell** in the header with a count, and a **Notifications** page. (The Registry works from its dashboard and has none.)
+
+| Who | Told when |
+| --- | --------- |
+| Students expected to hand in | an assessment is **published**; its **deadline moves** |
+| One student | they're given an **extension**; their **mark is published** (only if they can see it: not under a fee hold) |
+| The module's tutors | a student **posts a question**; the exam board **signs off** marks, ready to publish |
+| Students who posted in a thread | someone else **replies** in it |
+
+- Each notification is written **in the same transaction** as the change it reports, so a refused or failed action tells nobody, and nobody is told about their own post. The wording and link are worked out when shown, so they follow the assessment's current title.
+- **Reminders** are worked out whenever you look, never stored, so they go away by themselves: a student's assessments **due within 48 hours** and not handed in, and an academic's assessments **past their deadline with work to mark**. They count towards the bell.
+- Opening a notification marks it read and goes to the assessment (its thread or Marks tab where that's the point); **Mark all as read** clears the rest. The list is newest first, 20 at a time.
+- The bell checks for news on every page change and every minute while the tab is open, so a new notification shows up within a minute.
+- API: `GET /api/notifications?before=` gives `{ reminders, notifications, older }`, `GET /api/notifications/count` gives `{ count }`, `POST /api/notifications/read` with `{}` marks all read, and `GET /api/notifications/:id/open` marks one read and redirects (404 if it isn't yours).
 
 ## Briefs and questions
 
@@ -176,7 +193,7 @@ Some lists only ever grow: every mark change adds a history row, every question 
 
 - **Logs (mark history, comments)** come 20 at a time with **Newest / Older** links. The link carries the id of the last row shown (`?history=` and `?comments=` on the page, `?before=` on the API), so a new entry never shifts a page or shows a row twice, and each page costs the same however long the log gets. An id from another assessment is ignored. Comments show the newest 20, oldest first so the conversation reads down, and the form to post is on the newest page.
 - **Archives (a module's closed assessments, staff accounts, modules)** have numbered pages of 20 (`?page=`). Drafts and open assessments stay in full above the closed ones: they're the current work.
-- **A module's questions** come 20 at a time, newest first, the same cursor way (`?before=`).
+- **A module's questions** and **your notifications** come 20 at a time, newest first, the same cursor way (`?before=`).
 - **The dashboard** shows the first 10 of each list, with "Show all N" to expand that one list.
 
 The APIs return the same pages: `GET /api/assessments?page=` gives `{ current, closed, closedPaging }`, `GET /api/staff-accounts?page=` and `GET /api/modules?page=` give `{ accounts | modules, total, page, pageCount, pageSize }`, and the history and comments routes give `{ events, older }` and `{ comments, earlier }`, where the second field is the id to pass as `before` (or null at the end).
@@ -250,6 +267,8 @@ erDiagram
   Student |o--o| User : signs_in_as
   User ||--o{ Session : has
   User ||--o{ AccountEvent : history
+  User ||--o{ Notification : receives
+  Assessment ||--o{ Notification : about
 ```
 
 Staff users are also recorded as the author of status changes, charges, payments, voids, marks, mark history, extensions, deadline moves and account events, and every user as the author of their comments. The full schema, with comments on each field, is in [`prisma/schema.prisma`](prisma/schema.prisma).
@@ -263,6 +282,7 @@ Staff users are also recorded as the author of status changes, charges, payments
 - **Moderation.** Every mark change is now recorded, but there's no second check. The next step is moderation: another tutor of the module reviews a sample of marks before the exam board can sign them off.
 - **Year weighting, resits and compensation.** Module and degree results use weights and credits, but every year counts the same, and a failed module stays failed. Next: a year/level on each module with year weights (e.g. Year 2 40%, Year 3 60%), resit marks (usually capped at 40), and condoning a narrow fail.
 - **Edit modules and add programmes.** The Registry can add a module, but not yet rename one, change its credits or add a programme. Changing credits changes degree results at once, so it would need a recorded reason.
-- **Notifications and scheduled publishing.** Nobody is told about a new question or answer yet; with an email service, the module's tutors would get new questions and the asker the answer. A draft could also be given a time to publish itself.
+- **Email notifications and scheduled publishing.** Notifications are in-app only. With an email service, each one could also be emailed (or sent as a daily digest), with a per-user setting. A draft could also be given a time to publish itself.
+- **Instant notifications.** The bell checks every minute; server-sent events would show news the moment it happens.
 - **Search on the archives.** Closed assessments and accounts are paged, but finding an old one means paging through. A search box (title or module code, or a name) would go straight to it.
 - **Assessments per session.** An assessment belongs to a module, not to a session, so "who should submit" means students on the programme who enrolled before the deadline.

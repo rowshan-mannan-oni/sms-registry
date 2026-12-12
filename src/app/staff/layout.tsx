@@ -7,6 +7,8 @@ import { UserMenu } from "@/components/shell/user-menu";
 import { Wordmark } from "@/components/shell/wordmark";
 import { requireStaff } from "@/features/auth/guards";
 import { ROLE_LABEL, type StaffRole } from "@/features/auth/rules";
+import { NotificationBell } from "@/features/notifications/components/notification-bell";
+import { countForBell } from "@/features/notifications/queries";
 import { parseTheme, THEME_COOKIE } from "@/lib/theme";
 
 // Each staff role sees only its own sections. The pages and API check the role too.
@@ -30,12 +32,17 @@ export default async function StaffLayout({ children }: LayoutProps<"/staff">) {
   const theme = parseTheme((await cookies()).get(THEME_COOKIE)?.value);
   const user = { name: session.name, email: session.email, roleLabel: ROLE_LABEL[session.role] };
   const nav = STAFF_NAV[session.role];
+  // Academics get notifications; the Registry works from its dashboard.
+  const bell = session.role === "ACADEMIC" && (
+    <NotificationBell href="/staff/notifications" initial={await countForBell(session)} />
+  );
 
   return (
     <div className="min-h-dvh sm:grid sm:grid-cols-[15rem_1fr]">
       <aside className="bg-shelf border-border sticky top-0 flex h-dvh flex-col border-r max-sm:hidden">
-        <div className="px-5 pt-5 pb-4">
+        <div className="flex items-center justify-between gap-2 py-3 pr-3 pl-5">
           <Wordmark href="/staff" />
+          {bell}
         </div>
         <nav aria-label="Main" className="flex-1 px-3">
           <NavLinks items={nav} layout="sidebar" />
@@ -48,7 +55,10 @@ export default async function StaffLayout({ children }: LayoutProps<"/staff">) {
 
       <header className="bg-shelf border-border sticky top-0 z-40 flex h-14 items-center justify-between border-b px-4 sm:hidden">
         <Wordmark href="/staff" />
-        <MobileMenu items={nav} user={user} theme={theme} />
+        <div className="flex items-center gap-1">
+          {bell}
+          <MobileMenu items={nav} user={user} theme={theme} />
+        </div>
       </header>
 
       <main className="mx-auto w-full max-w-[1200px] px-4 py-6 sm:px-8 sm:py-8">{children}</main>
