@@ -14,13 +14,12 @@ const STAFF_NAV: Record<StaffRole, readonly NavItem[]> = {
   REGISTRY: [
     { href: "/staff", label: "Dashboard" },
     { href: "/staff/students", label: "Students" },
-    { href: "/staff/assessments", label: "Assessments" },
-    { href: "/staff/modules", label: "Modules" },
+    { href: "/staff/modules", label: "Modules", also: ["/staff/assessments"] },
     { href: "/staff/accounts", label: "Accounts" },
   ],
   ACADEMIC: [
     { href: "/staff", label: "Dashboard" },
-    { href: "/staff/assessments", label: "Assessments" },
+    { href: "/staff/modules", label: "My modules", also: ["/staff/assessments"] },
   ],
 };
 

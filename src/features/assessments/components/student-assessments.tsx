@@ -11,7 +11,7 @@ import type { listStudentAssessments } from "../queries";
 
 type Props = Awaited<ReturnType<typeof listStudentAssessments>>;
 
-/** A student's assessments grouped by what to do first; each opens its own page. */
+/** A module's assessments for a student, grouped by what to do first; each opens its own page. */
 export function StudentAssessments({ student, assessments }: Props) {
   if (assessments.length === 0) {
     return (
@@ -27,10 +27,10 @@ export function StudentAssessments({ student, assessments }: Props) {
     <div className="flex flex-col gap-8">
       {groupStudentAssessments(assessments, now).map(({ group, items }) => (
         <section key={group} aria-labelledby={`${group}-heading`} className="flex flex-col gap-2">
-          <h2 id={`${group}-heading`} className="text-lg font-semibold">
+          <h3 id={`${group}-heading`} className="font-semibold">
             {STUDENT_GROUP_TITLE[group]}{" "}
             <span className="text-muted-ink font-normal tabular-nums">({items.length})</span>
-          </h2>
+          </h3>
           <ul className="divide-border border-border divide-y border-y">
             {items.map((a) => {
               const badge = studentAssessmentBadge(a, enrolled, now);
@@ -44,9 +44,6 @@ export function StudentAssessments({ student, assessments }: Props) {
                     >
                       {a.title}
                     </Link>
-                    <p className="text-muted-ink text-[14px]">
-                      {a.module.code} {a.module.title}
-                    </p>
                   </div>
                   <div className="flex shrink-0 flex-col items-end gap-1 text-right">
                     <StatusBadge tone={badge.tone}>{badge.label}</StatusBadge>

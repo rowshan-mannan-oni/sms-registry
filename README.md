@@ -11,6 +11,8 @@ It covers the four areas in the brief, the way a UK university Registry works:
 
 There are three roles with real sign-in: **Registry** staff, **Academic** staff and **Students**.
 
+Everything is organised **by module**: an academic opens one of their modules, and a student one of their programme's modules, to find its assessments, marks and questions (see [Modules](#modules)).
+
 ## Quick start
 
 **Prerequisites:** Node.js 20.19+ and a PostgreSQL database (Docker recommended).
@@ -105,7 +107,21 @@ The seed loads 3 programmes, 12 students, fees, assessments, submissions and mar
 | Daniel Okafor | Completed last session, paid by a sponsor, final mark published. |
 | Ethan Patel | An ordinary enrolled student with no marks yet. |
 
-Suggested path: sign in as **Registry** and start from the dashboard, then Oliver's record (fees, results, the "Show results anyway" switch). Sign in as **Academic**, open *Database Design Report* and enter marks on the Marks tab. As **Registry**, record the exam board's sign-off on the same tab; then, as **Academic**, publish them. Finally sign in as a student to see what they see.
+Suggested path: sign in as **Registry** and start from the dashboard, then Oliver's record (fees, results, the "Show results anyway" switch). Sign in as **Academic**, open **My modules**, then CS4002 Database Systems: look at its Overview, Students and Questions tabs, then open *Database Design Report* from the Assessments tab and enter marks on the Marks tab. As **Registry**, record the exam board's sign-off on the same tab; then, as **Academic**, publish them. Finally sign in as a student to see what they see.
+
+## Modules
+
+Modules are the way in to everything about teaching and results.
+
+- **Academics** see **My modules**: the modules the Registry has assigned them. A module's page has four tabs:
+  - **Overview:** this module's deadlines in the next 7 days, work awaiting marking, and marks not published.
+  - **Assessments:** drafts and open ones in full, closed ones 20 a page; **New assessment** already has the module chosen. Each assessment opens its own page (brief, student work, marks), which links back to the module.
+  - **Students:** the programme's enrolled students (and anyone with a mark) against the module's assessments, with each saved mark and the **working module mark** (published or not; drafts are labelled).
+  - **Questions:** every question and answer on the module's assessments, newest first, 20 at a time, each linking to its thread to answer.
+- **Registry** sees every module on the same pages, read-only (no New assessment), and can open student records from the Students tab. It also adds modules (code like CS4003, title, programme, credits) on the **Modules** page.
+- **Students** see **My modules**: their programme's modules, with what's left to hand in or the module mark so far. A module's page has its assessments (grouped by what to do first), their published marks and module mark, and the questions on assessments they can see. Their **Overview** keeps the overall (degree) result.
+- The old lists (`/staff/assessments`, `/student/assessments`, `/student/results`) redirect to My modules. The APIs are unchanged; `GET /api/modules` now also answers academics, with their own modules.
+- Another academic's module, or a module of another programme, answers "not found".
 
 ## Briefs and questions
 
@@ -124,7 +140,7 @@ There are three roles: **Registry**, **Academic** and **Student**. Nobody manage
   npm run account -- reactivate registry@uni.example
   ```
 - **Registry** creates **Academic** accounts on the Accounts page, and can reset their passwords and deactivate or reactivate them.
-- **Registry** adds **modules** on the **Modules** page (code like CS4003, title, programme, credits; a code can't be used twice), recording who added each one and when. A new module has no tutor until one is assigned.
+- **Registry** adds **modules** on the **Modules** page (code like CS4003, title, programme, credits; a code can't be used twice), recording who added each one and when. A new module has no tutor until one is assigned. Each module opens its own page (see [Modules](#modules)).
 - **Registry** also assigns each academic to the **modules they teach** (the Modules button on the Accounts page, with a search box that finds modules by code, title or programme; ticked modules stay ticked while the search hides them). An academic sees and works on only those modules' assessments: briefs, student work, marks and their dashboard. Anything else answers "not found". A new academic starts with no modules. In the demo, Business Management (BM4001) has no tutor, so its assessment is hidden from the demo academic until the Registry assigns it.
 - **Student** logins are created at enrolment. Registry can reset a student's password from their record. Students are never deactivated: a withdrawn student keeps read access to results and fees.
 
@@ -137,11 +153,11 @@ New and reset accounts get a temporary password, shown once, and must choose the
 3. The **academic** presses **Publish**, which releases only signed-off marks. Changing a mark (even a published one) takes it back to unreleased and needs a new sign-off.
 4. A student with **overdue fees** doesn't see published results. This is checked every time they look, so paying the balance shows them at once. **Registry** can choose **Show results anyway** on the student's record (for a payment plan or a sponsor), which records who and when.
 5. **Registry** can also **withhold** results for another reason (academic misconduct, mitigating circumstances, other), either **all of a student's results** or **a single mark**, from the student's record, and later lift it. While withheld, the academic can't change those marks.
-6. The **student** sees what's published under **Results**. Anything hidden shows only "contact the Registry", never the reason.
+6. The **student** sees what's published on each **module's page**, and the overall result on their Overview. Anything hidden shows only "contact the Registry", never the reason.
 
 Classifications are never stored; they're always worked out from the score.
 
-**Module and degree results.** Each assessment has a **weight** (its share of the module mark, set by the academic on the brief), and each module has **credits**. A module mark is the weighted average of its assessments, rounded, once the weights add up to 100% and every mark is published; until then the module shows how much is counted so far. The overall result is the credit-weighted average of the completed modules, marked provisional until all are complete. **Every module must be passed**: a failed module makes the overall a Fail. Both use the same bands as single marks. Only published marks count, never withheld ones. Students see this on **Results** (counting only what they can see, so nothing under a fee hold); Registry sees it on the student's record, from all published marks. A module's weights can't add up to more than 100%.
+**Module and degree results.** Each assessment has a **weight** (its share of the module mark, set by the academic on the brief), and each module has **credits**. A module mark is the weighted average of its assessments, rounded, once the weights add up to 100% and every mark is published; until then the module shows how much is counted so far. The overall result is the credit-weighted average of the completed modules, marked provisional until all are complete. **Every module must be passed**: a failed module makes the overall a Fail. Both use the same bands as single marks. Only published marks count, never withheld ones. Students see module marks on **My modules** and each module's page, and the overall result on their **Overview** (counting only what they can see, so nothing under a fee hold); academics see working module marks on a module's **Students** tab; Registry sees it on the student's record, from all published marks. A module's weights can't add up to more than 100%.
 
 **Mark history.** Every change to a mark is recorded: entered, changed (old and new score), cleared, signed off (with the board's date), published, withheld (with the reason) and lifted, each with who did it and when. Staff see it under **History** on the assessment's Marks tab (newest first, 20 at a time), and per mark on the student's record. The history can't be edited or deleted: the database refuses any change to it.
 
@@ -159,12 +175,13 @@ Every item links to the record or assessment it's about. Balances are worked out
 Some lists only ever grow: every mark change adds a history row, every question adds a comment, and closed assessments and staff accounts pile up year after year. None of them loads in full:
 
 - **Logs (mark history, comments)** come 20 at a time with **Newest / Older** links. The link carries the id of the last row shown (`?history=` and `?comments=` on the page, `?before=` on the API), so a new entry never shifts a page or shows a row twice, and each page costs the same however long the log gets. An id from another assessment is ignored. Comments show the newest 20, oldest first so the conversation reads down, and the form to post is on the newest page.
-- **Archives (closed assessments, staff accounts, modules)** have numbered pages of 20 (`?page=`). Drafts and open assessments stay in full above the closed ones: they're the current work.
+- **Archives (a module's closed assessments, staff accounts, modules)** have numbered pages of 20 (`?page=`). Drafts and open assessments stay in full above the closed ones: they're the current work.
+- **A module's questions** come 20 at a time, newest first, the same cursor way (`?before=`).
 - **The dashboard** shows the first 10 of each list, with "Show all N" to expand that one list.
 
 The APIs return the same pages: `GET /api/assessments?page=` gives `{ current, closed, closedPaging }`, `GET /api/staff-accounts?page=` and `GET /api/modules?page=` give `{ accounts | modules, total, page, pageCount, pageSize }`, and the history and comments routes give `{ events, older }` and `{ comments, earlier }`, where the second field is the id to pass as `before` (or null at the end).
 
-Some lists stay whole because something else bounds them: a student's own records (status history, fees, assessments, results) and an assessment's marksheet and student work grow with one student or one cohort, not over time. Old sessions are deleted at each sign-in.
+Some lists stay whole because something else bounds them: a student's own records (status history, fees, assessments, results), an assessment's marksheet and student work, and a module's Students tab grow with one student or one cohort, not over time. Old sessions are deleted at each sign-in.
 
 ## Design decisions and assumptions
 

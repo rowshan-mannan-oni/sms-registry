@@ -10,8 +10,7 @@ import { cn } from "@/lib/utils";
 
 const STUDENT_NAV: readonly NavItem[] = [
   { href: "/student", label: "Overview" },
-  { href: "/student/assessments", label: "Assessments" },
-  { href: "/student/results", label: "Results" },
+  { href: "/student/modules", label: "My modules", also: ["/student/assessments"] },
   { href: "/student/fees", label: "Fees" },
 ];
 

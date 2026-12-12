@@ -8,7 +8,14 @@ import { NativeSelect } from "@/components/ui/native-select";
 
 type Module = { id: string; code: string; title: string; programme: { code: string } };
 
-export function NewAssessmentDialog({ modules }: { modules: Module[] }) {
+export function NewAssessmentDialog({
+  modules,
+  moduleId = "",
+}: {
+  modules: Module[];
+  /** Chosen already, e.g. on a module's page. */
+  moduleId?: string;
+}) {
   return (
     <FormDialog
       trigger={<Button>New assessment</Button>}
@@ -26,7 +33,7 @@ export function NewAssessmentDialog({ modules }: { modules: Module[] }) {
           </FormField>
           <FormField name="moduleId" label="Module" errors={errorsFor("moduleId")}>
             {(control) => (
-              <NativeSelect {...control} defaultValue="" required>
+              <NativeSelect {...control} defaultValue={moduleId} required>
                 <option value="">Choose a module</option>
                 {modules.map((m) => (
                   <option key={m.id} value={m.id}>

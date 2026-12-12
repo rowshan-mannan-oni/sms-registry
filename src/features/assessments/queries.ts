@@ -18,7 +18,13 @@ const assessmentSummary = {
   status: true,
   weight: true,
   module: {
-    select: { code: true, title: true, programmeId: true, programme: { select: { code: true } } },
+    select: {
+      id: true,
+      code: true,
+      title: true,
+      programmeId: true,
+      programme: { select: { code: true } },
+    },
   },
 } as const;
 
@@ -32,10 +38,10 @@ const attachmentSummary = {
 /**
  * Staff list, with on-time and late counts. Current work in full: drafts, then open
  * (nearest deadline first). Closed assessments pile up every year, so they come a page at
- * a time, most recent first. Academics see only their modules.
+ * a time, most recent first. Academics see only their modules; `moduleId` narrows it to one.
  */
-export async function listAssessments(staff: StaffViewer, closedPage = 1) {
-  const scope = tutorScope(staff);
+export async function listAssessments(staff: StaffViewer, closedPage = 1, moduleId?: string) {
+  const scope = { ...tutorScope(staff), ...(moduleId && { moduleId }) };
   const closedWhere = { ...scope, status: "CLOSED" as const };
   const [current, closedTotal] = await Promise.all([
     db.assessment.findMany({
@@ -170,11 +176,14 @@ function studentScope(studentId: string) {
   });
 }
 
-/** A student's assessments (their programme's, from after they enrolled), with their submission. */
-export async function listStudentAssessments(studentId: string) {
+/**
+ * A student's assessments (their programme's, from after they enrolled), with their
+ * submission; `moduleId` narrows it to one module.
+ */
+export async function listStudentAssessments(studentId: string, moduleId?: string) {
   const student = await studentScope(studentId);
   const assessments = await db.assessment.findMany({
-    where: visibleTo(student),
+    where: { ...visibleTo(student), ...(moduleId && { moduleId }) },
     orderBy: { deadline: "asc" },
     select: {
       ...assessmentSummary,
@@ -276,10 +285,19 @@ export function listModules(staff: StaffViewer) {
   });
 }
 
-/** Open assessments due within `days`, soonest first, with how many have handed in. */
-export function listUpcomingDeadlines(staff: StaffViewer, now: Date = new Date(), days = 7) {
+/** Open assessments due within 7 days, soonest first, with how many have handed in. */
+export function listUpcomingDeadlines(
+  staff: StaffViewer,
+  now: Date = new Date(),
+  moduleId?: string,
+) {
   return db.assessment.findMany({
-    where: { status: "OPEN", deadline: { gt: now, lte: addDays(now, days) }, ...tutorScope(staff) },
+    where: {
+      status: "OPEN",
+      deadline: { gt: now, lte: addDays(now, 7) },
+      ...tutorScope(staff),
+      ...(moduleId && { moduleId }),
+    },
     orderBy: { deadline: "asc" },
     select: {
       id: true,
@@ -335,17 +353,65 @@ export async function listComments(assessmentId: string, before?: string) {
       id: true,
       body: true,
       createdAt: true,
-      author: { select: { name: true, role: true, student: { select: { fullName: true } } } },
+      author: commentAuthor,
     },
   });
   const { items, next } = splitPage(rows);
-  const comments = items.reverse().map(({ author, ...c }) => ({
+  return { comments: items.reverse().map(withAuthor), earlier: next };
+}
+
+const commentAuthor = {
+  select: { name: true, role: true, student: { select: { fullName: true } } },
+} as const;
+
+type CommentAuthor = { name: string | null; role: string; student: { fullName: string } | null };
+
+function withAuthor<T extends { author: CommentAuthor }>({ author, ...c }: T) {
+  return {
     ...c,
     // A CHECK guarantees staff have a name and students a record.
     author: author.name ?? author.student!.fullName,
     staff: author.role !== "STUDENT",
-  }));
-  return { comments, earlier: next };
+  };
 }
+
+/**
+ * One page of the comments on every assessment of a module that the viewer can see, newest
+ * first, with the assessment each is on. Cursor paging like a single thread: `before` is
+ * the last comment already seen; one from elsewhere means the newest page. The caller has
+ * already checked the viewer may open the module.
+ */
+export async function listModuleComments(
+  moduleId: string,
+  viewer: { staff: StaffViewer } | { studentId: string },
+  before?: string,
+) {
+  const assessment = {
+    moduleId,
+    ...("staff" in viewer
+      ? tutorScope(viewer.staff)
+      : visibleTo(await studentScope(viewer.studentId))),
+  };
+  const known =
+    before !== undefined &&
+    (await db.assessmentComment.count({ where: { id: before, assessment } })) > 0;
+  const rows = await db.assessmentComment.findMany({
+    where: { assessment },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    take: PAGE_SIZE + 1,
+    ...(known && { cursor: { id: before }, skip: 1 }),
+    select: {
+      id: true,
+      body: true,
+      createdAt: true,
+      author: commentAuthor,
+      assessment: { select: { id: true, title: true } },
+    },
+  });
+  const { items, next } = splitPage(rows);
+  return { comments: items.map(withAuthor), older: next };
+}
+
+export type ModuleComment = Awaited<ReturnType<typeof listModuleComments>>["comments"][number];
 
 export type AssessmentCommentView = Awaited<ReturnType<typeof listComments>>["comments"][number];

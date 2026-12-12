@@ -5,6 +5,7 @@ import { RecordHeader } from "@/components/shared/record-header";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { dueWording } from "@/features/assessments/display";
 import { listStudentAssessments } from "@/features/assessments/queries";
+import { DegreeResult } from "@/features/results/components/results-summary";
 import { getMyResults } from "@/features/results/queries";
 import { requireStudent } from "@/features/auth/guards";
 import { accountStatus } from "@/features/fees/display";
@@ -54,21 +55,32 @@ export default async function StudentOverviewPage() {
             ? `${formatMoney(summary.overduePence)} overdue`
             : summary.outstandingPence > 0 && `${formatMoney(summary.outstandingPence)} to pay`}
         </Summary>
-        <Summary label="Assessments" href="/student/assessments" link="View assessments">
+        <Summary label="Assessments" href="/student/modules" link="View modules">
           {student.status !== "ENROLLED" || !next
             ? "Nothing to hand in."
-            : `${toDo.length} to hand in. Next: ${next.title}, ${dueWording(next.deadline, now).toLowerCase()}.`}
-        </Summary>
-        <Summary label="Results" href="/student/results" link="View results">
-          {results.withheld > 0 ? (
-            <StatusBadge tone="alert">Withheld</StatusBadge>
-          ) : results.published.length === 0 ? (
-            "None published yet."
-          ) : (
-            `${results.published.length} published.`
-          )}
+            : `${toDo.length} to hand in. Next: ${next.title} (${next.module.code}), ${dueWording(next.deadline, now).toLowerCase()}.`}
         </Summary>
       </dl>
+
+      <section aria-labelledby="result-heading" className="flex flex-col gap-3">
+        <h2 id="result-heading" className="text-lg font-semibold">
+          Overall result
+        </h2>
+        {results.withheld > 0 && (
+          <p
+            role="status"
+            className="border-red-ink text-red-ink border-l-4 py-1 pl-3 font-semibold"
+          >
+            {results.withheld === 1 ? "One result is" : `${results.withheld} results are`} withheld.
+            Contact the Registry to find out why.
+          </p>
+        )}
+        <DegreeResult degree={results.summary.degree} />
+        <p className="text-muted-ink text-[14px]">
+          Module marks and your published marks are on each module’s page. The overall result
+          weights modules by credits, and every module must be passed.
+        </p>
+      </section>
     </div>
   );
 }
