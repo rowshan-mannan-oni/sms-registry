@@ -244,34 +244,194 @@ Some lists stay whole because something else bounds them: a student's own record
 
 ## Data model
 
+19 tables. Two diagrams keep it readable: the records themselves, then the accounts and who did what. Each table shows its key fields only; every table also has an `id`, and most have a creation time. The full schema, with a comment on each field, is in [`prisma/schema.prisma`](prisma/schema.prisma).
+
+### Records: students, fees, teaching and results
+
 ```mermaid
 erDiagram
-  Programme ||--o{ Module : has
+  Programme ||--o{ Module : offers
   Programme ||--o{ Student : enrols
+  Module ||--o{ ModuleTutor : taught_by
   Module ||--o{ Assessment : has
-  Student ||--o{ StatusChange : history
+  Student ||--o{ StatusChange : status_history
   Student ||--o{ FeeCharge : owes
   Student ||--o{ Payment : pays
   Student ||--o{ Submission : hands_in
+  Student ||--o{ Extension : is_given
   Student ||--o{ Mark : receives
-  Assessment ||--o{ AssessmentAttachment : brief_files
-  Assessment ||--o{ AssessmentComment : questions
-  User ||--o{ AssessmentComment : writes
-  User ||--o{ Module : added
-  Assessment ||--o{ Submission : receives
-  Assessment ||--o{ Mark : marked_by
-  Assessment ||--o{ Extension : extends
   Student ||--o{ MarkEvent : mark_history
+  Assessment ||--o{ AssessmentAttachment : brief_files
+  Assessment ||--o{ AssessmentComment : thread
+  Assessment ||--o{ Submission : receives
+  Assessment ||--o{ Extension : allows
+  Assessment ||--o{ Mark : marked_in
   Assessment ||--o{ MarkEvent : mark_history
-  Student ||--o{ Extension : granted
-  Student |o--o| User : signs_in_as
-  User ||--o{ Session : has
-  User ||--o{ AccountEvent : history
-  User ||--o{ Notification : receives
   Assessment ||--o{ Notification : about
+
+  Programme {
+    string code UK
+    string name
+    int durationYears
+    int homeFeePence
+    int internationalFeePence
+  }
+  Module {
+    string code UK "e.g. CS4002"
+    string title
+    string programmeId FK
+    int credits "over 0"
+  }
+  ModuleTutor {
+    string moduleId PK, FK
+    string userId PK, FK "an academic"
+  }
+  Student {
+    string studentNumber UK "SMS-2026-0001"
+    string fullName
+    string email UK
+    string programmeId FK
+    string academicYear "2026/27"
+    enum feeStatus "HOME, INTERNATIONAL"
+    enum status "ENROLLED, DEFERRED, WITHDRAWN, COMPLETED"
+    datetime feeHoldWaivedAt "show results anyway"
+  }
+  StudentNumberCounter {
+    int year PK "intake year"
+    int lastNumber
+  }
+  StatusChange {
+    string studentId FK
+    enum fromStatus "null at enrolment"
+    enum toStatus
+    string reason
+  }
+  FeeCharge {
+    string studentId FK
+    enum type "TUITION, ADJUSTMENT, OTHER"
+    int amountPence "negative = discount"
+    date dueDate
+  }
+  Payment {
+    string studentId FK
+    int amountPence
+    date paidOn
+    string reference UK "among active payments"
+    enum method
+    datetime voidedAt "voided, never deleted"
+    string voidReason
+  }
+  Assessment {
+    string moduleId FK
+    string title
+    datetime deadline "only moves later"
+    enum status "DRAFT, OPEN, CLOSED"
+    string instructions "plain text, never HTML"
+    int weight "1-100 percent of the module"
+    datetime publishedAt
+  }
+  AssessmentAttachment {
+    string assessmentId FK
+    string fileName
+    string storageKey UK
+  }
+  AssessmentComment {
+    string assessmentId FK
+    string authorId FK
+    string body "1-2000 chars"
+  }
+  Submission {
+    string studentId FK "one per student"
+    string assessmentId FK "and assessment"
+    string storageKey
+    datetime submittedAt
+    boolean isLate "fixed on arrival"
+    int attemptCount
+  }
+  Extension {
+    string studentId FK "one per student"
+    string assessmentId FK "and assessment"
+    datetime deadline
+    string reason "staff only"
+  }
+  Mark {
+    string studentId FK "one per student"
+    string assessmentId FK "and assessment"
+    int score "0-100"
+    enum status "DRAFT, PUBLISHED, WITHHELD"
+    datetime signedOffAt "exam board"
+    date boardDate
+    enum withheldReason
+  }
+  MarkEvent {
+    string studentId FK
+    string assessmentId FK
+    enum action "ENTERED ... LIFTED"
+    int fromScore
+    int toScore
+    string actorId FK
+  }
+  Notification {
+    string userId FK "recipient"
+    string assessmentId FK
+    enum kind
+    datetime readAt "null = unread"
+  }
 ```
 
-Staff users are also recorded as the author of status changes, charges, payments, voids, marks, mark history, extensions, deadline moves and account events, and every user as the author of their comments. The full schema, with comments on each field, is in [`prisma/schema.prisma`](prisma/schema.prisma).
+`StudentNumberCounter` stands alone: one row per intake year, incremented in the enrolment transaction so two enrolments can't get the same number.
+
+### Accounts, and who did what
+
+```mermaid
+erDiagram
+  Student ||--o| User : signs_in_as
+  User ||--o{ Session : signed_in_on
+  User ||--o{ AccountEvent : account_history
+  User ||--o{ ModuleTutor : teaches
+  User ||--o{ AssessmentComment : writes
+  User ||--o{ Notification : receives
+
+  User {
+    string email UK "lowercased"
+    string passwordHash "scrypt"
+    enum role "REGISTRY, ACADEMIC, STUDENT"
+    string name "staff only"
+    string studentId UK, FK "students only"
+    boolean mustChangePassword
+    datetime deactivatedAt "staff only"
+  }
+  Session {
+    string id PK "SHA-256 of the cookie token"
+    string userId FK
+    datetime expiresAt
+  }
+  AccountEvent {
+    string userId FK "the account"
+    string actorId FK "who did it"
+    enum action "CREATED, PASSWORD_RESET ..."
+    datetime at
+  }
+```
+
+A user is a staff member (with a name) or a student's login (linked to their record), never both: a CHECK enforces it. Besides the links above, a staff user is recorded as the person behind most changes. These "who" columns point to `User`:
+
+| Table | Who is recorded |
+| ----- | --------------- |
+| `Student` | `feeHoldWaivedById`: who chose "Show results anyway" |
+| `StatusChange` | `changedById` |
+| `FeeCharge` | `createdById` (null for the automatic tuition charge) |
+| `Payment` | `recordedById`, `voidedById` |
+| `Module` | `createdById` |
+| `ModuleTutor` | `assignedById` |
+| `Assessment` | `deadlineMovedById` |
+| `Extension` | `grantedById` |
+| `Mark` | `enteredById`, `signedOffById`, `decidedById` (published, withheld or lifted) |
+| `MarkEvent` | `actorId` (append-only: a trigger refuses UPDATE and DELETE) |
+| `AccountEvent` | `actorId` (null for the setup script and the seed) |
+| `Notification` | `actorId`: whose post it reports, for comment notifications |
+
+All of these use RESTRICT, so a user who appears in the records can't be deleted (accounts are deactivated instead). Only sessions are deleted along with their user.
 
 ## What I'd do next
 
