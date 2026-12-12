@@ -4,6 +4,7 @@ import { dueWording } from "@/features/assessments/display";
 import { formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { NotificationView, Reminder } from "../queries";
+import { LiveRefresh } from "./live-refresh";
 import { MarkAllRead } from "./mark-all-read";
 
 type Props = {
@@ -22,6 +23,7 @@ export function NotificationList({ reminders, notifications, newestHref, olderHr
   const anyUnread = notifications.some((n) => n.unread);
   return (
     <div className="flex flex-col gap-8">
+      <LiveRefresh />
       {reminders.length > 0 && (
         <section aria-labelledby="reminders-heading" className="flex flex-col gap-2">
           <h2 id="reminders-heading" className="text-lg font-semibold">
