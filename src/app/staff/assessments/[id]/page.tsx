@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { EmptyState } from "@/components/shared/empty-state";
 import { CursorPagination } from "@/components/shared/pagination";
 import { RecordHeader } from "@/components/shared/record-header";
-import { TabLink } from "@/components/shared/tab-link";
+import { TabBar, TabLink } from "@/components/shared/tab-link";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { requireStaff } from "@/features/auth/guards";
 import { Marksheet } from "@/features/results/components/marksheet";
@@ -265,7 +265,7 @@ export default async function AssessmentPage({ params, searchParams }: Props) {
         </p>
       )}
 
-      <nav aria-label="Assessment" className="border-border flex gap-6 border-b">
+      <TabBar label="Assessment">
         <TabLink href={`/staff/assessments/${assessment.id}`} current={tab === "brief"}>
           Brief
         </TabLink>
@@ -278,7 +278,7 @@ export default async function AssessmentPage({ params, searchParams }: Props) {
         <TabLink href={`/staff/assessments/${assessment.id}?tab=marks`} current={tab === "marks"}>
           Marks
         </TabLink>
-      </nav>
+      </TabBar>
 
       {tab === "brief" ? (
         <div className="flex flex-col gap-8">

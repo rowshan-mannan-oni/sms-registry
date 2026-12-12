@@ -5,7 +5,7 @@ import { Row, Section } from "@/components/shared/attention-list";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Pagination } from "@/components/shared/pagination";
 import { RecordHeader } from "@/components/shared/record-header";
-import { TabLink } from "@/components/shared/tab-link";
+import { TabBar, TabLink } from "@/components/shared/tab-link";
 import type { StaffViewer } from "@/features/assessments/access";
 import { AssessmentRows } from "@/features/assessments/components/assessment-rows";
 import { NewAssessmentDialog } from "@/features/assessments/components/new-assessment-dialog";
@@ -75,13 +75,13 @@ export default async function ModulePage({ params, searchParams }: Props) {
         }
       />
 
-      <nav aria-label="Module" className="border-border flex gap-x-6 overflow-x-auto border-b">
+      <TabBar label="Module">
         {TABS.map((t) => (
           <TabLink key={t} href={t === "overview" ? base : `${base}?tab=${t}`} current={tab === t}>
             {t[0]!.toUpperCase() + t.slice(1)}
           </TabLink>
         ))}
-      </nav>
+      </TabBar>
 
       {tab === "overview" ? (
         <Overview staff={staff} moduleId={mod.id} base={base} show={query.show} />
