@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Pagination } from "@/components/shared/pagination";
 import { StatusBadge } from "@/components/shared/status-badge";
 import {
   AccountStatusDialog,
@@ -11,6 +12,7 @@ import { listModules } from "@/features/assessments/queries";
 import { requireStaff } from "@/features/auth/guards";
 import { canManageStaffAccount, ROLE_LABEL } from "@/features/auth/rules";
 import { formatDate } from "@/lib/format";
+import { pageParam } from "@/lib/paging";
 
 export const metadata: Metadata = { title: "Accounts" };
 
@@ -47,9 +49,13 @@ function History({ account }: { account: StaffAccount }) {
   );
 }
 
-export default async function AccountsPage() {
+export default async function AccountsPage({ searchParams }: PageProps<"/staff/accounts">) {
   const session = await requireStaff("REGISTRY");
-  const [accounts, modules] = await Promise.all([listStaffAccounts(), listModules(session)]);
+  const page = pageParam.parse((await searchParams).page);
+  const [{ accounts, ...paging }, modules] = await Promise.all([
+    listStaffAccounts(page),
+    listModules(session),
+  ]);
 
   return (
     <div className="flex flex-col gap-6">
@@ -124,6 +130,10 @@ export default async function AccountsPage() {
           );
         })}
       </ul>
+      <Pagination
+        {...paging}
+        hrefFor={(n) => (n > 1 ? `/staff/accounts?page=${n}` : "/staff/accounts")}
+      />
     </div>
   );
 }

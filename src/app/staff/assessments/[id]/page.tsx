@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { EmptyState } from "@/components/shared/empty-state";
+import { CursorPagination } from "@/components/shared/pagination";
 import { RecordHeader } from "@/components/shared/record-header";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { requireStaff } from "@/features/auth/guards";
@@ -24,6 +25,7 @@ import { getAssessmentDetail, listComments } from "@/features/assessments/querie
 import { ENROLMENT_STATUS } from "@/features/students/display";
 import { todayInLondon, toLondonDateTime } from "@/lib/dates";
 import { formatDate, formatDateTime, formatFileSize } from "@/lib/format";
+import { cursorParam } from "@/lib/paging";
 import { cn } from "@/lib/utils";
 
 type Props = PageProps<"/staff/assessments/[id]">;
@@ -40,8 +42,12 @@ export default async function AssessmentPage({ params, searchParams }: Props) {
   const assessment = await getAssessmentDetail((await params).id, session);
   if (!assessment) notFound();
   // Tabs are links, so each is a real URL and works without JavaScript.
-  const requested = (await searchParams).tab;
+  const query = await searchParams;
+  const requested = query.tab;
   const tab = requested === "work" || requested === "marks" ? requested : "brief";
+  // Log pages: `?history=` and `?comments=` hold the cursor (the last entry already seen).
+  const historyCursor = cursorParam.parse(query.history);
+  const commentsCursor = cursorParam.parse(query.comments);
   const academic = role === "ACADEMIC";
   // Taken before reading the marks: publishing refuses any mark changed after it (409).
   const seenAt = new Date().toISOString();
@@ -53,8 +59,13 @@ export default async function AssessmentPage({ params, searchParams }: Props) {
             row.status === "ENROLLED" ? null : ENROLMENT_STATUS[row.status].label.toLowerCase(),
         }))
       : null;
-  const history = marksheet ? await getAssessmentMarkHistory(assessment.id) : [];
-  const comments = tab === "brief" ? await listComments(assessment.id) : [];
+  const history = marksheet
+    ? await getAssessmentMarkHistory(assessment.id, historyCursor)
+    : { events: [], older: null };
+  const thread =
+    tab === "brief"
+      ? await listComments(assessment.id, commentsCursor)
+      : { comments: [], earlier: null };
 
   const awaitingSignOff =
     marksheet?.filter((r) => r.mark?.status === "DRAFT" && !r.mark.signedOffAt).length ?? 0;
@@ -313,8 +324,14 @@ export default async function AssessmentPage({ params, searchParams }: Props) {
           </section>
           <CommentThread
             assessmentId={assessment.id}
-            comments={comments}
+            comments={thread.comments}
             canPost={academic && assessment.status !== "DRAFT"}
+            earlierHref={
+              thread.earlier
+                ? `/staff/assessments/${assessment.id}?comments=${thread.earlier}#comments-heading`
+                : undefined
+            }
+            newestHref={commentsCursor && `/staff/assessments/${assessment.id}#comments-heading`}
             closedNote={
               assessment.status === "DRAFT"
                 ? "Comments open once the assessment is published."
@@ -355,11 +372,21 @@ export default async function AssessmentPage({ params, searchParams }: Props) {
             <h2 id="history-heading" className="text-lg font-semibold">
               History
             </h2>
-            {history.length === 0 ? (
+            {history.events.length === 0 ? (
               <p className="text-muted-ink">No marks entered yet.</p>
             ) : (
-              <MarkHistory events={history} />
+              <MarkHistory events={history.events} />
             )}
+            <CursorPagination
+              newestHref={
+                historyCursor && `/staff/assessments/${assessment.id}?tab=marks#history-heading`
+              }
+              olderHref={
+                history.older
+                  ? `/staff/assessments/${assessment.id}?tab=marks&history=${history.older}#history-heading`
+                  : undefined
+              }
+            />
           </section>
         </div>
       )}

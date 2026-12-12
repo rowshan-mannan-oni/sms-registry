@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { Children, type ReactNode } from "react";
 import type { StaffViewer } from "@/features/assessments/access";
 import { dueWording } from "@/features/assessments/display";
 import { listRecentLateSubmissions, listUpcomingDeadlines } from "@/features/assessments/queries";
@@ -16,6 +16,7 @@ import { ENROLMENT_STATUS } from "@/features/students/display";
 import { countStudentsByStatus } from "@/features/students/queries";
 import { academicYearFor } from "@/features/students/rules";
 import type { EnrolmentStatus } from "@/generated/prisma/enums";
+import { DASHBOARD_LIST_SIZE } from "@/lib/config";
 import { todayInLondon } from "@/lib/dates";
 import { formatDate, formatDateTime, formatList, formatLongDate, formatMoney } from "@/lib/format";
 
@@ -26,8 +27,11 @@ const ORDER: EnrolmentStatus[] = ["ENROLLED", "DEFERRED", "WITHDRAWN", "COMPLETE
 const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 /** "What needs attention": lists for the signed-in role, not stat cards. */
-export default async function StaffDashboardPage() {
+export default async function StaffDashboardPage({ searchParams }: PageProps<"/staff">) {
   const staff = await requireStaff();
+  // `?show=<list id>` opens one list in full; the others show their first few.
+  const show = (await searchParams).show;
+  const open = typeof show === "string" ? show : undefined;
   const { role } = staff;
   const now = new Date();
   const session = academicYearFor(todayInLondon(now));
@@ -50,16 +54,16 @@ export default async function StaffDashboardPage() {
       </div>
       <div className="grid gap-x-10 gap-y-8 lg:grid-cols-2">
         {role === "REGISTRY" ? (
-          <RegistryLists staff={staff} />
+          <RegistryLists staff={staff} open={open} />
         ) : (
-          <AcademicLists staff={staff} now={now} />
+          <AcademicLists staff={staff} now={now} open={open} />
         )}
       </div>
     </div>
   );
 }
 
-async function RegistryLists({ staff }: { staff: StaffViewer }) {
+async function RegistryLists({ staff, open }: { staff: StaffViewer; open?: string }) {
   const [overdue, withheld, unpublished] = await Promise.all([
     listOverdueAccounts(),
     listWithheldStudents(),
@@ -69,6 +73,7 @@ async function RegistryLists({ staff }: { staff: StaffViewer }) {
   return (
     <>
       <Section
+        open={open}
         id="overdue"
         title="Overdue fees"
         total={overdue.length}
@@ -98,6 +103,7 @@ async function RegistryLists({ staff }: { staff: StaffViewer }) {
         ))}
       </Section>
       <Section
+        open={open}
         id="withheld"
         title="Results withheld"
         total={withheld.length}
@@ -117,6 +123,7 @@ async function RegistryLists({ staff }: { staff: StaffViewer }) {
         ))}
       </Section>
       <Section
+        open={open}
         id="sign-off"
         title="Awaiting exam board sign-off"
         total={toSignOff.length}
@@ -137,7 +144,15 @@ async function RegistryLists({ staff }: { staff: StaffViewer }) {
 }
 
 /** Only the academic's own modules (`tutorScope`). */
-async function AcademicLists({ staff, now }: { staff: StaffViewer; now: Date }) {
+async function AcademicLists({
+  staff,
+  now,
+  open,
+}: {
+  staff: StaffViewer;
+  now: Date;
+  open?: string;
+}) {
   const [deadlines, awaiting, unpublished, late] = await Promise.all([
     listUpcomingDeadlines(staff, now),
     listAwaitingMarking(staff, now),
@@ -147,6 +162,7 @@ async function AcademicLists({ staff, now }: { staff: StaffViewer; now: Date }) 
   return (
     <>
       <Section
+        open={open}
         id="deadlines"
         title="Deadlines in the next 7 days"
         total={deadlines.length}
@@ -170,6 +186,7 @@ async function AcademicLists({ staff, now }: { staff: StaffViewer; now: Date }) 
         ))}
       </Section>
       <Section
+        open={open}
         id="awaiting"
         title="Awaiting marking"
         total={awaiting.length}
@@ -186,6 +203,7 @@ async function AcademicLists({ staff, now }: { staff: StaffViewer; now: Date }) 
         ))}
       </Section>
       <Section
+        open={open}
         id="unpublished"
         title="Marks not published"
         total={unpublished.length}
@@ -206,6 +224,7 @@ async function AcademicLists({ staff, now }: { staff: StaffViewer; now: Date }) 
         ))}
       </Section>
       <Section
+        open={open}
         id="late"
         title="Late work, last 14 days"
         total={late.length}
@@ -225,19 +244,28 @@ async function AcademicLists({ staff, now }: { staff: StaffViewer; now: Date }) 
   );
 }
 
+/**
+ * A dashboard list: the first few rows, and a "Show all" link when there are more, so a
+ * busy term can't turn the dashboard into an endless page. The heading has the full count.
+ */
 function Section({
   id,
   title,
   total,
   empty,
+  open,
   children,
 }: {
   id: string;
   title: string;
   total: number;
   empty: string;
+  /** The list opened in full (`?show=`), if any. */
+  open?: string;
   children: ReactNode;
 }) {
+  const rows = Children.toArray(children);
+  const expanded = open === id;
   return (
     <section aria-labelledby={`${id}-heading`} className="flex min-w-0 flex-col gap-2">
       <h2 id={`${id}-heading`} className="text-lg font-semibold">
@@ -246,7 +274,17 @@ function Section({
       {total === 0 ? (
         <p className="text-muted-ink border-border border-y py-3">{empty}</p>
       ) : (
-        <ul className="divide-border border-border divide-y border-y">{children}</ul>
+        <ul className="divide-border border-border divide-y border-y">
+          {expanded ? rows : rows.slice(0, DASHBOARD_LIST_SIZE)}
+        </ul>
+      )}
+      {rows.length > DASHBOARD_LIST_SIZE && (
+        <Link
+          href={expanded ? `/staff#${id}-heading` : `/staff?show=${id}#${id}-heading`}
+          className="text-ledger inline-flex min-h-11 w-fit items-center font-semibold underline-offset-4 hover:underline"
+        >
+          {expanded ? "Show fewer" : `Show all ${total}`}
+        </Link>
       )}
     </section>
   );

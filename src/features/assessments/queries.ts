@@ -4,9 +4,11 @@
 // students who enrolled before the deadline. Add Assessment.academicYear if one
 // programme runs the same assessment in several sessions.
 
+import { PAGE_SIZE } from "@/lib/config";
 import { addDays } from "@/lib/dates";
 import { tutorScope, type StaffViewer } from "./access";
 import { db } from "@/lib/db";
+import { pageWindow, splitPage } from "@/lib/paging";
 import { studentDeadline } from "./rules";
 
 const assessmentSummary = {
@@ -28,27 +30,54 @@ const attachmentSummary = {
 } as const;
 
 /**
- * Staff list: drafts, then open (nearest deadline first), then closed (most recent
- * first), with counts. Academics see only their modules.
+ * Staff list, with on-time and late counts. Current work in full: drafts, then open
+ * (nearest deadline first). Closed assessments pile up every year, so they come a page at
+ * a time, most recent first. Academics see only their modules.
  */
-export async function listAssessments(staff: StaffViewer) {
-  const [assessments, submissions] = await Promise.all([
-    db.assessment.findMany({ where: tutorScope(staff), select: assessmentSummary }),
-    db.submission.groupBy({ by: ["assessmentId", "isLate"], _count: { _all: true } }),
+export async function listAssessments(staff: StaffViewer, closedPage = 1) {
+  const scope = tutorScope(staff);
+  const closedWhere = { ...scope, status: "CLOSED" as const };
+  const [current, closedTotal] = await Promise.all([
+    db.assessment.findMany({
+      where: { ...scope, status: { in: ["DRAFT", "OPEN"] } },
+      select: assessmentSummary,
+    }),
+    db.assessment.count({ where: closedWhere }),
   ]);
-  const counts = (id: string, isLate: boolean) =>
-    submissions.find((s) => s.assessmentId === id && s.isLate === isLate)?._count._all ?? 0;
+  const { skip, ...closedPaging } = pageWindow(closedTotal, closedPage);
+  const closed = await db.assessment.findMany({
+    where: closedWhere,
+    orderBy: [{ deadline: "desc" }, { id: "desc" }],
+    skip,
+    take: closedPaging.pageSize,
+    select: assessmentSummary,
+  });
+  // Counts for the rows on screen only.
+  const submissions = await db.submission.groupBy({
+    by: ["assessmentId", "isLate"],
+    where: { assessmentId: { in: [...current, ...closed].map((a) => a.id) } },
+    _count: { _all: true },
+  });
+  const withCounts = <T extends { id: string }>(a: T) => {
+    const count = (isLate: boolean) =>
+      submissions.find((s) => s.assessmentId === a.id && s.isLate === isLate)?._count._all ?? 0;
+    return { ...a, onTime: count(false), late: count(true) };
+  };
 
-  return assessments
-    .map((a) => ({ ...a, onTime: counts(a.id, false), late: counts(a.id, true) }))
-    .toSorted((a, b) =>
-      a.status !== b.status
-        ? LIST_ORDER[a.status] - LIST_ORDER[b.status]
-        : (a.deadline.getTime() - b.deadline.getTime()) * (a.status === "CLOSED" ? -1 : 1),
-    );
+  return {
+    current: current
+      .map(withCounts)
+      .toSorted(
+        (a, b) =>
+          LIST_ORDER[a.status] - LIST_ORDER[b.status] ||
+          a.deadline.getTime() - b.deadline.getTime(),
+      ),
+    closed: closed.map(withCounts),
+    closedPaging,
+  };
 }
 
-export type AssessmentListItem = Awaited<ReturnType<typeof listAssessments>>[number];
+export type AssessmentListItem = Awaited<ReturnType<typeof listAssessments>>["current"][number];
 
 /**
  * One assessment for staff: every submission, and enrolled students who haven't submitted.
@@ -262,13 +291,8 @@ export function listUpcomingDeadlines(staff: StaffViewer, now: Date = new Date()
   });
 }
 
-/** Late work handed in within the last `days`, newest first (at most `take`). */
-export function listRecentLateSubmissions(
-  staff: StaffViewer,
-  now: Date = new Date(),
-  days = 14,
-  take = 10,
-) {
+/** Late work handed in within the last `days`, newest first. The window keeps it short. */
+export function listRecentLateSubmissions(staff: StaffViewer, now: Date = new Date(), days = 14) {
   return db.submission.findMany({
     where: {
       isLate: true,
@@ -276,7 +300,6 @@ export function listRecentLateSubmissions(
       assessment: tutorScope(staff),
     },
     orderBy: { submittedAt: "desc" },
-    take,
     select: {
       id: true,
       submittedAt: true,
@@ -294,14 +317,20 @@ export async function studentAccess(studentId: string, assessmentId: string) {
 }
 
 /**
- * The comments under a brief, oldest first, with who wrote them and whether they're staff.
- * shortcut: the latest 200 only; add paging if a thread outgrows it.
+ * One page of the comments under a brief: the 20 newest (or the 20 before `before`, the
+ * oldest comment already seen), shown oldest first, with who wrote them and whether
+ * they're staff. `earlier` starts the page before, or is null at the start of the thread.
+ * A cursor from another assessment or an unknown one means the newest page.
  */
-export async function listComments(assessmentId: string) {
-  const comments = await db.assessmentComment.findMany({
+export async function listComments(assessmentId: string, before?: string) {
+  const known =
+    before !== undefined &&
+    (await db.assessmentComment.count({ where: { id: before, assessmentId } })) > 0;
+  const rows = await db.assessmentComment.findMany({
     where: { assessmentId },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-    take: 200,
+    take: PAGE_SIZE + 1,
+    ...(known && { cursor: { id: before }, skip: 1 }),
     select: {
       id: true,
       body: true,
@@ -309,12 +338,14 @@ export async function listComments(assessmentId: string) {
       author: { select: { name: true, role: true, student: { select: { fullName: true } } } },
     },
   });
-  return comments.reverse().map(({ author, ...c }) => ({
+  const { items, next } = splitPage(rows);
+  const comments = items.reverse().map(({ author, ...c }) => ({
     ...c,
     // A CHECK guarantees staff have a name and students a record.
     author: author.name ?? author.student!.fullName,
     staff: author.role !== "STUDENT",
   }));
+  return { comments, earlier: next };
 }
 
-export type AssessmentCommentView = Awaited<ReturnType<typeof listComments>>[number];
+export type AssessmentCommentView = Awaited<ReturnType<typeof listComments>>["comments"][number];
