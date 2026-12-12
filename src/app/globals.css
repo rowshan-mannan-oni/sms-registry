@@ -27,17 +27,20 @@
   /* Registry palette */
   --ink: light-dark(#1b2430, #e6e9ec);
   --paper: light-dark(#ffffff, #141a22);
-  --rule: light-dark(#daddd6, #2c3644);
+  /* Dividers and panel edges. */
+  --rule: light-dark(#c8cdc4, #3a4656);
+  /* Edges of things you use (inputs, selects, outline buttons): at least 3:1 on every surface, the folder included. */
+  --field: light-dark(#6b737b, #7c8896);
   --shelf: light-dark(#f3f5f2, #1a222d);
   --manila: light-dark(#eadfc2, #3b3427);
   --manila-edge: light-dark(#d6c79f, #584d37);
   --tab-label: light-dark(#5a5240, #cdbf9e);
   --ledger: light-dark(#2e6b57, #6dba9a);
   --on-ledger: light-dark(#ffffff, #0f1a15);
-  --red-ink: light-dark(#b3261e, #f0796d);
+  --red-ink: light-dark(#b3261e, #f58a7f);
   --amber-ink: light-dark(#8a5300, #e2a84b);
-  --muted-ink: light-dark(#5d6670, #9aa5b1);
-  --hover: light-dark(#fafbf9, #18202a);
+  --muted-ink: light-dark(#535c66, #9aa5b1);
+  --hover: light-dark(#eceee9, #212a36);
 
   /* shadcn/ui semantic names, mapped onto the palette */
   --background: var(--paper);
@@ -56,7 +59,7 @@
   --accent-foreground: var(--ink);
   --destructive: var(--red-ink);
   --border: var(--rule);
-  --input: var(--rule);
+  --input: var(--field);
   --ring: var(--ledger);
   --sidebar: var(--shelf);
   --sidebar-foreground: var(--ink);

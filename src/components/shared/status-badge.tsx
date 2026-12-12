@@ -7,7 +7,8 @@ import { cn } from "@/lib/utils";
 export type BadgeTone = "positive" | "alert" | "warning" | "neutral" | "strong";
 
 // Tints are mixed with paper, not transparent, so a badge has the same (AA-checked)
-// contrast on any surface, including the manila folder.
+// contrast on any surface, including the manila folder. The border, in the badge's own
+// colour, keeps its shape visible where the tint alone is faint.
 const TONES: Record<BadgeTone, string> = {
   positive: "text-ledger bg-[color-mix(in_srgb,var(--ledger)_12%,var(--paper))]",
   alert: "text-red-ink bg-[color-mix(in_srgb,var(--red-ink)_12%,var(--paper))]",
@@ -28,7 +29,7 @@ export function StatusBadge({
   return (
     <span
       className={cn(
-        "inline-block rounded-sm px-2 py-1 text-[13px] leading-none font-semibold whitespace-nowrap",
+        "inline-block rounded-sm border border-[color-mix(in_srgb,currentColor_55%,var(--paper))] px-2 py-1 text-[13px] leading-none font-semibold whitespace-nowrap",
         TONES[tone],
         className,
       )}
