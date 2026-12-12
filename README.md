@@ -124,6 +124,7 @@ There are three roles: **Registry**, **Academic** and **Student**. Nobody manage
   npm run account -- reactivate registry@uni.example
   ```
 - **Registry** creates **Academic** accounts on the Accounts page, and can reset their passwords and deactivate or reactivate them.
+- **Registry** adds **modules** on the **Modules** page (code like CS4003, title, programme, credits; a code can't be used twice), recording who added each one and when. A new module has no tutor until one is assigned.
 - **Registry** also assigns each academic to the **modules they teach** (the Modules button on the Accounts page). An academic sees and works on only those modules' assessments: briefs, student work, marks and their dashboard. Anything else answers "not found". A new academic starts with no modules. In the demo, Business Management (BM4001) has no tutor, so its assessment is hidden from the demo academic until the Registry assigns it.
 - **Student** logins are created at enrolment. Registry can reset a student's password from their record. Students are never deactivated: a withdrawn student keeps read access to results and fees.
 
@@ -210,6 +211,7 @@ erDiagram
   Assessment ||--o{ AssessmentAttachment : brief_files
   Assessment ||--o{ AssessmentComment : questions
   User ||--o{ AssessmentComment : writes
+  User ||--o{ Module : added
   Assessment ||--o{ Submission : receives
   Assessment ||--o{ Mark : marked_by
   Assessment ||--o{ Extension : extends
@@ -231,5 +233,6 @@ Staff users are also recorded as the author of status changes, charges, payments
 - **Upload straight to storage.** Files go through the app's server, so they're capped at 4 MB (Vercel refuses request bodies over 4.5 MB). Uploading from the browser directly to file storage would lift the cap.
 - **Moderation.** Every mark change is now recorded, but there's no second check. The next step is moderation: another tutor of the module reviews a sample of marks before the exam board can sign them off.
 - **Year weighting, resits and compensation.** Module and degree results use weights and credits, but every year counts the same, and a failed module stays failed. Next: a year/level on each module with year weights (e.g. Year 2 40%, Year 3 60%), resit marks (usually capped at 40), and condoning a narrow fail.
+- **Edit modules and add programmes.** The Registry can add a module, but not yet rename one, change its credits or add a programme. Changing credits changes degree results at once, so it would need a recorded reason.
 - **Notifications and scheduled publishing.** Nobody is told about a new question or answer yet; with an email service, the module's tutors would get new questions and the asker the answer. A draft could also be given a time to publish itself.
 - **Assessments per session.** An assessment belongs to a module, not to a session, so "who should submit" means students on the programme who enrolled before the deadline.

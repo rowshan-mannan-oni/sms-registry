@@ -558,6 +558,7 @@ async function main() {
       await tx.assessmentComment.deleteMany();
       await tx.assessment.updateMany({ data: { deadlineMovedAt: null, deadlineMovedById: null } });
       await tx.student.updateMany({ data: { feeHoldWaivedAt: null, feeHoldWaivedById: null } });
+      await tx.module.updateMany({ data: { createdById: null } });
       await tx.moduleTutor.deleteMany();
       await tx.user.deleteMany();
       await tx.submission.deleteMany();
@@ -599,6 +600,9 @@ async function main() {
             title: m.title,
             credits: m.credits,
             programmeId: programmeIds.get(m.programme)!,
+            // Added by the Registry officer before the session started.
+            createdAt: officeHours(-120),
+            createdById: changedById,
           },
         });
         moduleIds.set(m.code, created.id);
