@@ -38,7 +38,7 @@ export async function getMarksheet(assessmentId: string) {
       },
       marks: {
         where: { assessmentId },
-        select: { score: true, status: true, updatedAt: true },
+        select: { score: true, status: true, updatedAt: true, signedOffAt: true },
       },
     },
   });
@@ -64,8 +64,11 @@ export function getStudentMarks(studentId: string) {
       withheldNote: true,
       publishedAt: true,
       updatedAt: true,
+      signedOffAt: true,
+      boardDate: true,
       enteredBy: { select: { name: true } },
       decidedBy: { select: { name: true } },
+      signedOffBy: { select: { name: true } },
       assessment: {
         select: { id: true, title: true, module: { select: { code: true, title: true } } },
       },
@@ -118,17 +121,24 @@ export function listWithheldStudents() {
   });
 }
 
-/** Assessments with saved marks that aren't published yet, oldest deadline first. */
-export function listUnpublishedMarks(staff: StaffViewer) {
-  return db.assessment.findMany({
+/**
+ * Assessments with saved marks that aren't published yet, oldest deadline first, with how
+ * many await exam-board sign-off and how many are signed off, ready to publish.
+ */
+export async function listUnpublishedMarks(staff: StaffViewer) {
+  const assessments = await db.assessment.findMany({
     where: { marks: { some: { status: "DRAFT" } }, ...tutorScope(staff) },
     orderBy: { deadline: "asc" },
     select: {
       id: true,
       title: true,
       module: { select: { code: true } },
-      _count: { select: { marks: { where: { status: "DRAFT" } } } },
+      marks: { where: { status: "DRAFT" }, select: { signedOffAt: true } },
     },
+  });
+  return assessments.map(({ marks, ...a }) => {
+    const ready = marks.filter((m) => m.signedOffAt).length;
+    return { ...a, ready, awaitingSignOff: marks.length - ready };
   });
 }
 

@@ -49,14 +49,23 @@ export default async function StaffDashboardPage() {
         </p>
       </div>
       <div className="grid gap-x-10 gap-y-8 lg:grid-cols-2">
-        {role === "REGISTRY" ? <RegistryLists /> : <AcademicLists staff={staff} now={now} />}
+        {role === "REGISTRY" ? (
+          <RegistryLists staff={staff} />
+        ) : (
+          <AcademicLists staff={staff} now={now} />
+        )}
       </div>
     </div>
   );
 }
 
-async function RegistryLists() {
-  const [overdue, withheld] = await Promise.all([listOverdueAccounts(), listWithheldStudents()]);
+async function RegistryLists({ staff }: { staff: StaffViewer }) {
+  const [overdue, withheld, unpublished] = await Promise.all([
+    listOverdueAccounts(),
+    listWithheldStudents(),
+    listUnpublishedMarks(staff),
+  ]);
+  const toSignOff = unpublished.filter((a) => a.awaitingSignOff > 0);
   return (
     <>
       <Section
@@ -104,6 +113,22 @@ async function RegistryLists() {
               formatList([...new Set(s.marks.map((m) => WITHHOLD_REASON[m.withheldReason!]))]),
             ]}
             aside={count(s.marks.length, "result")}
+          />
+        ))}
+      </Section>
+      <Section
+        id="sign-off"
+        title="Awaiting exam board sign-off"
+        total={toSignOff.length}
+        empty="No marks are waiting for sign-off."
+      >
+        {toSignOff.map((a) => (
+          <Row
+            key={a.id}
+            href={`/staff/assessments/${a.id}?tab=marks`}
+            title={a.title}
+            detail={[a.module.code]}
+            aside={count(a.awaitingSignOff, "mark")}
           />
         ))}
       </Section>
@@ -171,8 +196,12 @@ async function AcademicLists({ staff, now }: { staff: StaffViewer; now: Date }) 
             key={a.id}
             href={`/staff/assessments/${a.id}?tab=marks`}
             title={a.title}
-            detail={[a.module.code]}
-            aside={count(a._count.marks, "mark")}
+            detail={[
+              a.module.code,
+              a.ready > 0 && `${a.ready} signed off, ready to publish`,
+              a.awaitingSignOff > 0 && `${a.awaitingSignOff} awaiting sign-off`,
+            ]}
+            aside={count(a.ready + a.awaitingSignOff, "mark")}
           />
         ))}
       </Section>

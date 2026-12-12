@@ -7,8 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { apiRequest, type ApiError } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
-import { CLASSIFICATION_LABEL, MARK_STATUS } from "../display";
-import { classify, isValidScore, type MarkStatus } from "../rules";
+import { CLASSIFICATION_LABEL, MARK_STAGE } from "../display";
+import { classify, isValidScore, markStage, type MarkStatus } from "../rules";
 import { PublishMarksDialog } from "./release-dialogs";
 
 export type MarksheetRow = {
@@ -18,7 +18,7 @@ export type MarksheetRow = {
   /** Only shown when it isn't "enrolled", e.g. a withdrawn student who submitted. */
   statusNote: string | null;
   submission: { isLate: boolean } | null;
-  mark: { score: number; status: MarkStatus } | null;
+  mark: { score: number; status: MarkStatus; signedOffAt: Date | null } | null;
 };
 
 type Props = {
@@ -46,7 +46,9 @@ export function Marksheet({ assessmentId, rows, editable, seenAt }: Props) {
 
   const valueOf = (row: MarksheetRow) => values.get(row.id) ?? original(row);
   const changed = rows.filter((r) => valueOf(r).trim() !== original(r));
-  const unreleased = rows.filter((r) => r.mark?.status === "DRAFT").length;
+  const stages = rows.map((r) => r.mark && markStage(r.mark));
+  const publishable = stages.filter((s) => s === "SIGNED_OFF").length;
+  const awaitingSignOff = stages.filter((s) => s === "AWAITING_SIGN_OFF").length;
   // Checked here only to show it next to the cell before saving; the server decides.
   const localError = (row: MarksheetRow) => {
     const score = asScore(valueOf(row));
@@ -169,8 +171,8 @@ export function Marksheet({ assessmentId, rows, editable, seenAt }: Props) {
                       <span className="text-muted-ink">Unsaved</span>
                     ) : (
                       row.mark && (
-                        <StatusBadge tone={MARK_STATUS[row.mark.status].tone}>
-                          {MARK_STATUS[row.mark.status].label}
+                        <StatusBadge tone={MARK_STAGE[markStage(row.mark)].tone}>
+                          {MARK_STAGE[markStage(row.mark)].label}
                         </StatusBadge>
                       )
                     )}
@@ -191,12 +193,15 @@ export function Marksheet({ assessmentId, rows, editable, seenAt }: Props) {
                 ? `Save ${changed.length === 1 ? "1 mark" : `${changed.length} marks`}`
                 : "Save marks"}
           </Button>
-          {changed.length === 0 && unreleased > 0 && (
-            <PublishMarksDialog assessmentId={assessmentId} count={unreleased} seenAt={seenAt} />
+          {changed.length === 0 && publishable > 0 && (
+            <PublishMarksDialog assessmentId={assessmentId} count={publishable} seenAt={seenAt} />
           )}
           <p className="text-muted-ink text-[14px]">
-            Saved marks stay unreleased until you publish them. Withheld marks are locked until the
+            Saved marks go to the exam board: once the Registry records its sign-off, you can
+            publish them. Changing a mark needs a new sign-off. Withheld marks are locked until the
             Registry lifts the withhold.
+            {awaitingSignOff > 0 &&
+              ` ${awaitingSignOff === 1 ? "1 mark is" : `${awaitingSignOff} marks are`} awaiting sign-off.`}
           </p>
         </div>
       )}

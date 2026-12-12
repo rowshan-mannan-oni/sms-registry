@@ -6,6 +6,7 @@ import { RecordHeader } from "@/components/shared/record-header";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { requireStaff } from "@/features/auth/guards";
 import { Marksheet } from "@/features/results/components/marksheet";
+import { SignOffDialog } from "@/features/results/components/release-dialogs";
 import { getMarksheet } from "@/features/results/queries";
 import { buttonVariants } from "@/components/ui/button";
 import { AssessmentStatusDialog } from "@/features/assessments/components/assessment-status-dialog";
@@ -19,7 +20,7 @@ import { PublishDialog } from "@/features/assessments/components/publish-dialog"
 import { ASSESSMENT_STATUS, dueWording, SUBMITTED } from "@/features/assessments/display";
 import { getAssessmentDetail } from "@/features/assessments/queries";
 import { ENROLMENT_STATUS } from "@/features/students/display";
-import { toLondonDateTime } from "@/lib/dates";
+import { todayInLondon, toLondonDateTime } from "@/lib/dates";
 import { formatDate, formatDateTime, formatFileSize } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -51,6 +52,8 @@ export default async function AssessmentPage({ params, searchParams }: Props) {
         }))
       : null;
 
+  const awaitingSignOff =
+    marksheet?.filter((r) => r.mark?.status === "DRAFT" && !r.mark.signedOffAt).length ?? 0;
   const { submissions, missing, extensions } = assessment;
   // Only extensions still later than the deadline change anything for the student.
   const extendedTo = new Map(
@@ -306,12 +309,29 @@ export default async function AssessmentPage({ params, searchParams }: Props) {
       ) : assessment.status === "DRAFT" ? (
         <p className="text-muted-ink">Publish the assessment before entering marks.</p>
       ) : (
-        <Marksheet
-          assessmentId={assessment.id}
-          editable={academic}
-          rows={marksheet ?? []}
-          seenAt={seenAt}
-        />
+        <div className="flex flex-col gap-4">
+          {role === "REGISTRY" && awaitingSignOff > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p>
+                {awaitingSignOff === 1
+                  ? "1 mark is waiting for exam board sign-off. Once you record it, the academic can publish it."
+                  : `${awaitingSignOff} marks are waiting for exam board sign-off. Once you record it, the academic can publish them.`}
+              </p>
+              <SignOffDialog
+                assessmentId={assessment.id}
+                count={awaitingSignOff}
+                seenAt={seenAt}
+                today={todayInLondon().toISOString().slice(0, 10)}
+              />
+            </div>
+          )}
+          <Marksheet
+            assessmentId={assessment.id}
+            editable={academic}
+            rows={marksheet ?? []}
+            seenAt={seenAt}
+          />
+        </div>
       )}
     </div>
   );

@@ -60,6 +60,17 @@ export function planMarkChange(
   return { kind: "update", score, wasPublished: existing.status === "PUBLISHED" };
 }
 
+export type MarkStage = "AWAITING_SIGN_OFF" | "SIGNED_OFF" | "PUBLISHED" | "WITHHELD";
+
+/**
+ * Where a mark is on its way to the student: a draft waits for exam-board sign-off (the
+ * Registry), then for the academic to publish it. Withheld marks are the Registry's hold.
+ */
+export function markStage(mark: { status: MarkStatus; signedOffAt: Date | null }): MarkStage {
+  if (mark.status !== "DRAFT") return mark.status;
+  return mark.signedOffAt ? "SIGNED_OFF" : "AWAITING_SIGN_OFF";
+}
+
 /** The Registry can withhold marks before or after the academic publishes them. */
 export const WITHHOLD_FROM: readonly MarkStatus[] = ["DRAFT", "PUBLISHED"];
 

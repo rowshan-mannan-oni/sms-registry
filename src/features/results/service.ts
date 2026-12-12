@@ -2,21 +2,67 @@
 // student's results, or shows them despite overdue fees.
 
 import { db } from "@/lib/db";
+import { dateOnly, todayInLondon } from "@/lib/dates";
 import { ConflictError, NotFoundError, RuleError, ValidationError } from "@/lib/errors";
 import { planMarkChange, WITHHOLD_FROM, type MarkChange } from "./rules";
-import type { MarksheetInput, ReleaseInput } from "./schemas";
+import type { MarksheetInput, ReleaseInput, SignOffInput } from "./schemas";
 
 const MARK_CHANGED =
   "A mark has changed since you opened this page. Reload to see the latest marks.";
 
-/** A changed score is a new result: it loses any earlier release decision. */
+/** A changed score is a new result: it loses any earlier sign-off and release decision. */
 const BACK_TO_DRAFT = {
   status: "DRAFT",
   publishedAt: null,
   withheldReason: null,
   withheldNote: null,
   decidedById: null,
+  signedOffAt: null,
+  signedOffById: null,
+  boardDate: null,
 } as const;
+
+/** Drafts the exam board hasn't signed off: what a sign-off covers. */
+const AWAITING_SIGN_OFF = { status: "DRAFT", signedOffAt: null } as const;
+
+async function requirePublishedAssessment(assessmentId: string) {
+  const assessment = await db.assessment.findUnique({
+    where: { id: assessmentId },
+    select: { status: true },
+  });
+  if (!assessment) throw new NotFoundError("This assessment doesn't exist.");
+  if (assessment.status === "DRAFT") {
+    throw new RuleError("Publish the assessment before entering marks.");
+  }
+}
+
+/**
+ * The Registry records that the exam board has signed off an assessment's draft marks,
+ * as the officer saw them: a mark changed after `seenAt` refuses the lot (409). Withheld
+ * marks aren't covered; once lifted back to draft, they need a sign-off of their own.
+ */
+export async function signOffMarks(
+  assessmentId: string,
+  input: SignOffInput,
+  signedOffById: string,
+) {
+  await requirePublishedAssessment(assessmentId);
+  const boardDate = dateOnly(input.boardDate);
+  if (boardDate > todayInLondon()) {
+    throw new ValidationError({ boardDate: ["The exam board can't have met in the future."] });
+  }
+  return db.$transaction(async (tx) => {
+    const where = { assessmentId, ...AWAITING_SIGN_OFF };
+    const eligible = await tx.mark.count({ where });
+    if (eligible === 0) throw new RuleError("There are no marks waiting for sign-off.");
+    const { count } = await tx.mark.updateMany({
+      where: { ...where, updatedAt: { lte: input.seenAt } },
+      data: { signedOffAt: new Date(), signedOffById, boardDate },
+    });
+    if (count !== eligible) throw new ConflictError(MARK_CHANGED);
+    return { signedOff: count };
+  });
+}
 
 /**
  * Saves every changed cell of one assessment's marksheet, all or nothing. Errors are
@@ -88,52 +134,65 @@ export async function saveMarks(assessmentId: string, input: MarksheetInput, ent
 }
 
 /**
- * Publishes an assessment's unreleased marks. Students with overdue fees still don't see
- * them (`feeHoldApplies`); withheld marks stay withheld. The academic publishes what they
- * saw: if a mark changed after `seenAt`, nothing is published and they're asked to reload.
+ * Publishes an assessment's signed-off draft marks; drafts awaiting sign-off stay as they
+ * are. Students with overdue fees still don't see them (`feeHoldApplies`); withheld marks
+ * stay withheld. The academic publishes what they saw: if a mark changed after `seenAt`
+ * (including a new sign-off), nothing is published and they're asked to reload.
  */
 export async function publishMarks(assessmentId: string, seenAt: Date, decidedById: string) {
-  const assessment = await db.assessment.findUnique({
-    where: { id: assessmentId },
-    select: { status: true },
-  });
-  if (!assessment) throw new NotFoundError("This assessment doesn't exist.");
-  if (assessment.status === "DRAFT") {
-    throw new RuleError("Publish the assessment before entering marks.");
-  }
+  await requirePublishedAssessment(assessmentId);
   const now = new Date();
 
   return db.$transaction(async (tx) => {
-    const eligible = await tx.mark.count({ where: { assessmentId, status: "DRAFT" } });
-    if (eligible === 0) throw new RuleError("There are no unreleased marks to publish.");
+    const where = { assessmentId, status: "DRAFT", signedOffAt: { not: null } } as const;
+    const [eligible, awaitingSignOff] = await Promise.all([
+      tx.mark.count({ where }),
+      tx.mark.count({ where: { assessmentId, ...AWAITING_SIGN_OFF } }),
+    ]);
+    if (eligible === 0) {
+      throw new RuleError(
+        awaitingSignOff > 0
+          ? "These marks need exam board sign-off before you can publish them. The Registry records it."
+          : "There are no unreleased marks to publish.",
+      );
+    }
     const { count } = await tx.mark.updateMany({
-      where: { assessmentId, status: "DRAFT", updatedAt: { lte: seenAt } },
+      where: { ...where, updatedAt: { lte: seenAt } },
       data: { status: "PUBLISHED", publishedAt: now, decidedById },
     });
     // Throwing inside the transaction undoes the partial publish.
     if (count !== eligible) throw new ConflictError(MARK_CHANGED);
-    return { published: count };
+    return { published: count, awaitingSignOff };
   });
 }
 
 /**
- * The Registry withholds all of a student's unwithheld marks, published or not, or lifts
- * the withhold: a mark the academic had published is published again, the rest go back to
- * unreleased. Refused (409) if any of those marks changed after `seenAt`.
+ * The Registry withholds all of a student's unwithheld marks (or just `markId`), published
+ * or not, or lifts the withhold: a mark the academic had published is published again, the
+ * rest go back to unreleased. Refused (409) if any of those marks changed after `seenAt`.
  */
 export async function releaseResults(studentId: string, input: ReleaseInput, decidedById: string) {
   const student = await db.student.count({ where: { id: studentId } });
   if (!student) throw new NotFoundError("This student doesn't exist.");
+  const { markId } = input;
+  if (markId && !(await db.mark.count({ where: { id: markId, studentId } }))) {
+    throw new NotFoundError("This mark doesn't exist.");
+  }
   const from = input.decision === "LIFT" ? (["WITHHELD"] as const) : WITHHOLD_FROM;
-  const where = { studentId, status: { in: [...from] }, updatedAt: { lte: input.seenAt } };
+  const scope = { studentId, ...(markId && { id: markId }), status: { in: [...from] } };
+  const where = { ...scope, updatedAt: { lte: input.seenAt } };
 
   return db.$transaction(async (tx) => {
-    const eligible = await tx.mark.count({ where: { studentId, status: { in: [...from] } } });
+    const eligible = await tx.mark.count({ where: scope });
     if (eligible === 0) {
       throw new RuleError(
-        input.decision === "LIFT"
-          ? "There are no withheld results."
-          : "There are no results to withhold.",
+        markId
+          ? input.decision === "LIFT"
+            ? "This mark isn't withheld. Reload the page."
+            : "This mark is already withheld. Reload the page."
+          : input.decision === "LIFT"
+            ? "There are no withheld results."
+            : "There are no results to withhold.",
       );
     }
     let count: number;

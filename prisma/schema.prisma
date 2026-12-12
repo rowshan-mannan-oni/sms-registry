@@ -115,6 +115,7 @@ model User {
   tutorsAssigned ModuleTutor[]  @relation("ModuleTutorAssignedBy")
   deadlinesMoved Assessment[]   @relation("DeadlineMovedBy")
   extensions     Extension[]    @relation("ExtensionGrantedBy")
+  marksSignedOff Mark[]         @relation("MarkSignedOffBy")
 }
 
 enum AccountAction {
@@ -415,11 +416,18 @@ model Mark {
   /// Who made the last release decision: the academic who published it, or the Registry
   /// officer who withheld it or lifted the withhold. Null while it's a draft.
   decidedById    String?
+  /// Exam-board sign-off, recorded by the Registry: when, by whom, and the board's meeting
+  /// date. Only signed-off marks can be published (CHECK). A score change clears it.
+  /// signedOffById is null only for marks published before sign-off existed.
+  signedOffAt    DateTime?       @db.Timestamptz(3)
+  signedOffById  String?
+  boardDate      DateTime?       @db.Date
 
-  student    Student    @relation(fields: [studentId], references: [id])
-  assessment Assessment @relation(fields: [assessmentId], references: [id])
-  enteredBy  User?      @relation("MarkEnteredBy", fields: [enteredById], references: [id], onDelete: Restrict)
-  decidedBy  User?      @relation("MarkDecidedBy", fields: [decidedById], references: [id], onDelete: Restrict)
+  student     Student    @relation(fields: [studentId], references: [id])
+  assessment  Assessment @relation(fields: [assessmentId], references: [id])
+  enteredBy   User?      @relation("MarkEnteredBy", fields: [enteredById], references: [id], onDelete: Restrict)
+  decidedBy   User?      @relation("MarkDecidedBy", fields: [decidedById], references: [id], onDelete: Restrict)
+  signedOffBy User?      @relation("MarkSignedOffBy", fields: [signedOffById], references: [id], onDelete: Restrict)
 
   @@unique([studentId, assessmentId])
   @@index([assessmentId])

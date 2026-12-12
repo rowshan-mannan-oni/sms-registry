@@ -7,7 +7,7 @@ It covers the four areas in the brief, the way a UK university Registry works:
 - **Students:** enrolment with an auto-generated student number, search and filters, status changes with a recorded reason and history.
 - **Fees:** charges and payments per student, a balance worked out live from the records, and overdue balances flagged on the dashboard.
 - **Assessments:** academics write and publish a brief with files; students hand in a PDF or Word file; late work is accepted and flagged. Deadlines can be moved later, and a student can be given an extension.
-- **Results:** a marksheet per assessment, classification, publishing, and per-student withholding; overdue fees hide results automatically.
+- **Results:** a marksheet per assessment, classification, exam-board sign-off, publishing, and withholding per student or per mark; overdue fees hide results automatically.
 
 There are three roles with real sign-in: **Registry** staff, **Academic** staff and **Students**.
 
@@ -94,18 +94,18 @@ The seed loads 3 programmes, 12 students, fees, assessments, submissions and mar
 | ------- | --------------- |
 | Oliver Bennett | £13,500 overdue (68 days): top of the dashboard's overdue list. His marks are published but hidden from him by the fee hold; sign in as him to see "contact the Registry". |
 | Chloe Evans | Withdrawn, but still owes money: stays on the overdue list. |
-| Sophie Turner | Card payment reversed and voided, so her fee is overdue again. Marks on the 39/40 boundary (Fail/Pass), not released. Handed in late. |
+| Sophie Turner | Card payment reversed and voided, so her fee is overdue again. Marks on the 39/40 boundary (Fail/Pass), awaiting exam board sign-off. Handed in late. |
 | Fatima Hussain | Enrolled late: owes the full fee, but it isn't due yet, so she is **not** overdue. |
 | James O'Connor | Overpaid: his account is in credit. Missed the Software Project deadline, but has an extension: he can still hand in on time. |
 | Mohammed Ali | Scholarship (a negative adjustment) plus a payment of the rest. Merit on the 60 boundary. |
 | Thomas Wright | Deferred with a reason; tuition waived, nothing owed. |
 | Grace Liu | Fully paid, but results withheld pending mitigating circumstances. |
-| Priya Sharma | Paid in two instalments. A mark entered but not yet published. |
+| Priya Sharma | Paid in two instalments. A mark signed off by the exam board, ready for the academic to publish. |
 | Amelia Clarke | Second year, two sessions paid, results published. |
 | Daniel Okafor | Completed last session, paid by a sponsor, final mark published. |
 | Ethan Patel | An ordinary enrolled student with no marks yet. |
 
-Suggested path: sign in as **Registry** and start from the dashboard, then Oliver's record (fees, results, the "Show results anyway" switch). Sign in as **Academic**, open *Database Design Report*, enter marks on the Marks tab and publish them. Finally sign in as a student to see what they see.
+Suggested path: sign in as **Registry** and start from the dashboard, then Oliver's record (fees, results, the "Show results anyway" switch). Sign in as **Academic**, open *Database Design Report* and enter marks on the Marks tab. As **Registry**, record the exam board's sign-off on the same tab; then, as **Academic**, publish them. Finally sign in as a student to see what they see.
 
 ## Accounts
 
@@ -126,19 +126,21 @@ New and reset accounts get a temporary password, shown once, and must choose the
 
 ## Results
 
-1. An **academic** opens an assessment's **Marks** tab and enters marks (0–100). The classification (Fail, Pass, Merit, Distinction) updates as they type. Saved marks are **not released** until the academic presses **Publish**.
-2. A student with **overdue fees** doesn't see published results. This is checked every time they look, so paying the balance shows them at once. **Registry** can choose **Show results anyway** on the student's record (for a payment plan or a sponsor), which records who and when.
-3. **Registry** can also **withhold** a student's results for another reason (academic misconduct, mitigating circumstances, other) and later lift it. While withheld, the academic can't change those marks.
-4. The **student** sees what's published under **Results**. Anything hidden shows only "contact the Registry", never the reason.
+1. An **academic** opens an assessment's **Marks** tab and enters marks (0–100). The classification (Fail, Pass, Merit, Distinction) updates as they type. Saved marks are **not released**.
+2. The **exam board** approves them: **Registry** records its sign-off on the same tab, with the board's date. The Registry dashboard lists assessments waiting for it.
+3. The **academic** presses **Publish**, which releases only signed-off marks. Changing a mark (even a published one) takes it back to unreleased and needs a new sign-off.
+4. A student with **overdue fees** doesn't see published results. This is checked every time they look, so paying the balance shows them at once. **Registry** can choose **Show results anyway** on the student's record (for a payment plan or a sponsor), which records who and when.
+5. **Registry** can also **withhold** results for another reason (academic misconduct, mitigating circumstances, other), either **all of a student's results** or **a single mark**, from the student's record, and later lift it. While withheld, the academic can't change those marks.
+6. The **student** sees what's published under **Results**. Anything hidden shows only "contact the Registry", never the reason.
 
-Changing a published mark takes it back to unreleased until it's published again. Classifications are never stored; they're always worked out from the score.
+Classifications are never stored; they're always worked out from the score.
 
 ## Dashboard
 
 The staff dashboard lists what needs attention, for the signed-in role:
 
-- **Registry:** students with **overdue fees** (most days overdue first, with amount and days; withdrawn students stay on it) and students with **results withheld**, with the reasons.
-- **Academic:** **deadlines in the next 7 days** (with how many have handed in), work **awaiting marking** after the deadline, **marks not published**, and **late work** from the last 14 days.
+- **Registry:** students with **overdue fees** (most days overdue first, with amount and days; withdrawn students stay on it), students with **results withheld**, with the reasons, and assessments **awaiting exam board sign-off**.
+- **Academic:** **deadlines in the next 7 days** (with how many have handed in), work **awaiting marking** after the deadline, **marks not published** (how many are signed off and ready), and **late work** from the last 14 days.
 
 Every item links to the record or assessment it's about. Balances are worked out on every load, so a payment shows up at once.
 
@@ -172,7 +174,8 @@ Every item links to the record or assessment it's about. Balances are worked out
 
 **Results**
 
-- Marks are provisional until the academic publishes them. Changing a published mark hides it again until it's republished.
+- Marks are provisional until the exam board signs them off (recorded by the Registry) and the academic publishes them. Changing a mark clears its sign-off, so a corrected published mark is hidden again until it's signed off and republished. A database rule makes sure nothing is published without a sign-off.
+- The Registry withholds per student (as the brief asks) or per mark. Lifting a student's withhold lifts all of their withheld marks.
 - Overdue fees hide published results automatically, checked whenever the student looks, so paying the balance shows them at once. The Registry can show them anyway for one student, and can withhold results for other reasons. Students never see the reason.
 - Classifications are calculated from the score, never stored.
 
@@ -213,7 +216,6 @@ Staff users are also recorded as the author of status changes, charges, payments
 - **Refund a credit.** An overpaid account shows as "in credit", but paying the money back isn't recorded yet. A refund entry (amount, date, reference) would reduce the credit, with the same void rule as payments.
 - **Instalment plans.** Tuition is one charge with one due date. Splitting it into instalments (e.g. Oct / Jan / Apr, or Student Loan Company portions) would make "overdue" apply to each instalment.
 - **Upload straight to storage.** Files go through the app's server, so they're capped at 4 MB (Vercel refuses request bodies over 4.5 MB). Uploading from the browser directly to file storage would lift the cap.
-- **Release results by assessment.** Academics publish per assessment and Registry withholds per student (all of that student's marks at once). Withholding a single mark, and exam-board sign-off before publishing, are next.
 - **Mark history.** A mark records who entered it and who released or withheld it. An audit trail of every change, and second marking/moderation, are the next steps.
 - **Module and degree classification.** Each mark is classified on its own, as the brief asks. Weighted module marks and a final degree classification need credit weightings.
 - **Richer briefs.** A brief is plain text (paragraphs, lists and links) plus files. Headings and bold, scheduled publishing, and a comment thread per assessment would make it closer to a full learning platform. Each needs a safe-HTML policy or a notification channel first.

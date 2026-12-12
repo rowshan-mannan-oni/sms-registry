@@ -194,6 +194,8 @@ type SeedStudent = {
     score: number;
     status: MarkStatus;
     withheld?: WithholdReason;
+    /** A draft the exam board has signed off (published marks always are). */
+    signedOff?: boolean;
   }[];
 };
 
@@ -270,7 +272,8 @@ const students: SeedStudent[] = [
       { amountPence: 1_225_000, daysAgo: 90, reference: "BACS-310552", method: "BANK_TRANSFER" },
       { amountPence: 1_225_000, daysAgo: 20, reference: "BACS-318874", method: "BANK_TRANSFER" },
     ],
-    marks: [{ assessment: "dsProposal", score: 69, status: "DRAFT" }],
+    // Signed off by the exam board, so the academic can publish it.
+    marks: [{ assessment: "dsProposal", score: 69, status: "DRAFT", signedOff: true }],
   },
   {
     // Overpaid by mistake: account in credit. One pass, one fail published.
@@ -703,6 +706,12 @@ async function main() {
                 decidedById: { DRAFT: null, PUBLISHED: staffIds[1], WITHHELD: changedById }[
                   m.status
                 ],
+                // The exam board met the day before publishing; the Registry recorded it.
+                ...((m.status !== "DRAFT" || m.signedOff) && {
+                  signedOffAt: officeHours(-6),
+                  signedOffById: changedById,
+                  boardDate: day(-6),
+                }),
               })),
             },
           },
