@@ -1,5 +1,6 @@
 "use client";
 
+import { useId, useState } from "react";
 import { FormDialog } from "@/components/shared/form-dialog";
 import { FormField } from "@/components/shared/form-field";
 import { Button } from "@/components/ui/button";
@@ -135,7 +136,6 @@ export function TutorModulesDialog({
   /** Ids of the modules they teach now. */
   assigned: string[];
 }) {
-  const programmes = Object.groupBy(modules, (m) => m.programme.code);
   return (
     <FormDialog
       trigger={
@@ -151,25 +151,7 @@ export function TutorModulesDialog({
     >
       {(errorsFor) => (
         <>
-          {Object.entries(programmes).map(([programme, options]) => (
-            <fieldset key={programme} className="flex flex-col">
-              <legend className="mb-1 font-semibold">{programme}</legend>
-              {options!.map((m) => (
-                <label key={m.id} className="flex min-h-11 items-center gap-3">
-                  <input
-                    type="checkbox"
-                    name="moduleIds"
-                    value={m.id}
-                    defaultChecked={assigned.includes(m.id)}
-                    className="accent-ledger size-5 shrink-0"
-                  />
-                  <span>
-                    <span className="tabular-nums">{m.code}</span> {m.title}
-                  </span>
-                </label>
-              ))}
-            </fieldset>
-          ))}
+          <ModuleChoices modules={modules} assigned={assigned} />
           {errorsFor("moduleIds") && (
             <p role="alert" className="text-red-ink">
               {errorsFor("moduleIds")!.join(" ")}
@@ -178,5 +160,70 @@ export function TutorModulesDialog({
         </>
       )}
     </FormDialog>
+  );
+}
+
+/**
+ * The module checkboxes with a search box. The search only hides rows: a ticked module
+ * that doesn't match stays in the form, so it isn't unassigned on save.
+ * shortcut: every module is sent to the page and filtered here; search on the server if
+ * there are ever thousands.
+ */
+function ModuleChoices({ modules, assigned }: { modules: ModuleOption[]; assigned: string[] }) {
+  const [query, setQuery] = useState("");
+  const searchId = useId();
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  // Each word must start a word of the code, title or programme: "cs" finds CS4001, not "Ethics".
+  const matches = (m: ModuleOption) => {
+    const own = `${m.code} ${m.title} ${m.programme.code}`.toLowerCase().split(/\s+/);
+    return words.every((w) => own.some((o) => o.startsWith(w)));
+  };
+  const programmes = Object.entries(Object.groupBy(modules, (m) => m.programme.code));
+  const shown = modules.filter(matches).length;
+
+  return (
+    <>
+      <div className="flex flex-col gap-1">
+        <label htmlFor={searchId} className="font-semibold">
+          Find a module
+        </label>
+        <Input
+          id={searchId}
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          // Enter would otherwise submit the dialog's form.
+          onKeyDown={(e) => e.key === "Enter" && e.preventDefault()}
+          placeholder="Code, title or programme"
+          autoComplete="off"
+        />
+        <p aria-live="polite" className="text-muted-ink text-[14px]">
+          {!words.length
+            ? null
+            : shown
+              ? `${shown} of ${modules.length} modules shown. Ticked modules stay ticked when hidden.`
+              : "No modules match."}
+        </p>
+      </div>
+      {programmes.map(([programme, options]) => (
+        <fieldset key={programme} className="flex flex-col" hidden={!options!.some(matches)}>
+          <legend className="mb-1 font-semibold">{programme}</legend>
+          {options!.map((m) => (
+            <label key={m.id} className="flex min-h-11 items-center gap-3" hidden={!matches(m)}>
+              <input
+                type="checkbox"
+                name="moduleIds"
+                value={m.id}
+                defaultChecked={assigned.includes(m.id)}
+                className="accent-ledger size-5 shrink-0"
+              />
+              <span>
+                <span className="tabular-nums">{m.code}</span> {m.title}
+              </span>
+            </label>
+          ))}
+        </fieldset>
+      ))}
+    </>
   );
 }
