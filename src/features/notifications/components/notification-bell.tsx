@@ -6,18 +6,46 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 
-/** Fired after something changes the count without a page change (Mark all as read). */
+/** Fired after something changes the count without a page change (Mark all as read, the stream). */
 export const NOTIFICATIONS_CHANGED = "notifications-changed";
+/** Fired when the live stream says a notification arrived or was read (the list listens). */
+export const NOTIFICATIONS_LIVE = "notifications-live";
+
+// One stream per tab, however many bells are mounted (the staff layout has two: sidebar and
+// phone header). EventSource reconnects by itself; on (re)connecting the bells catch up.
+let live: { events: EventSource; bells: number } | null = null;
+
+function openLiveStream() {
+  if (!live) {
+    const events = new EventSource("/api/notifications/stream");
+    const changed = () => window.dispatchEvent(new Event(NOTIFICATIONS_CHANGED));
+    events.addEventListener("open", changed);
+    events.addEventListener("changed", () => {
+      changed();
+      window.dispatchEvent(new Event(NOTIFICATIONS_LIVE));
+    });
+    live = { events, bells: 0 };
+  }
+  live.bells++;
+  return () => {
+    if (live && --live.bells === 0) {
+      live.events.close();
+      live = null;
+    }
+  };
+}
 
 /**
- * The bell, with the number of unread notifications plus reminders. Layouts don't re-render
- * when moving between pages, so it asks the server again on every page change, every minute
- * while the tab is visible, and when told the count changed.
- * shortcut: polling, not push; add server-sent events if a minute's delay matters.
+ * The bell, with the number of unread notifications plus reminders. It asks the server again
+ * on every page change (layouts don't re-render), when told the count changed, and the moment
+ * the live stream says a notification arrived or was read. The minute timer is for reminders,
+ * which change with the clock rather than with an event.
  */
 export function NotificationBell({ href, initial }: { href: string; initial: number }) {
   const [count, setCount] = useState(initial);
   const pathname = usePathname();
+
+  useEffect(openLiveStream, []);
 
   useEffect(() => {
     let cancelled = false;
