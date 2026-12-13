@@ -75,6 +75,8 @@ Every account uses the password **`registry-demo`**.
 | -------------- | ---------------------------- | ------------------------------------------------------ |
 | `DATABASE_URL` | PostgreSQL connection string | `postgresql://sms:sms@localhost:5432/sms?schema=public` |
 | `DEMO_LOGINS` | `true` lists the demo accounts on the login page with one-click sign-in. Leave unset where real people sign in. | `true` |
+| `DIRECT_URL` | Optional. A direct (non-pooled) connection for live notifications, which need `LISTEN`. Set it when `DATABASE_URL` goes through a pooler (e.g. Neon's pooled URL); unset, `DATABASE_URL` is used. | `postgresql://…@ep-xxx.eu-west-2.aws.neon.tech/neondb?sslmode=require` |
+| `BLOB_READ_WRITE_TOKEN` | Optional. When set, uploaded files go to a private Vercel Blob store instead of `./uploads` (needed on Vercel, whose disk is read-only). | set by Vercel when a Blob store is connected |
 
 ## Scripts
 
