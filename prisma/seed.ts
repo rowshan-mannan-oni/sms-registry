@@ -4,7 +4,8 @@
 // the seed is run: overdue fees stay overdue, open assessments stay open.
 //
 // Every account (staff and students) uses DEMO_PASSWORD, listed in the README.
-// Submission files are small placeholder PDFs written to ./uploads.
+// Submission files are small placeholder PDFs written to ./uploads (or to Vercel Blob when
+// BLOB_READ_WRITE_TOKEN is set, as when seeding the deployed site).
 
 import "dotenv/config";
 import { randomUUID } from "node:crypto";
@@ -539,7 +540,8 @@ function emailFor(fullName: string): string {
 }
 
 async function main() {
-  // shortcut: clears the local uploads folder only; a deployed seed would clear its blob store.
+  // shortcut: clears the local uploads folder only; re-seeding a deployed site leaves the old
+  // blobs in the store (unreferenced, harmless for a demo). Clear the store if it ever matters.
   await rm("uploads/submissions", { recursive: true, force: true });
   await rm("uploads/briefs", { recursive: true, force: true });
   await db.$transaction(

@@ -1,8 +1,8 @@
 // Live bell updates. One Postgres connection per server process LISTENs for the
 // `notification_changed` events the database sends when a user's notifications change
 // (see the notification_events migration), and passes each one to that user's open streams.
-// shortcut: LISTEN needs a direct connection; behind a transaction pooler (e.g. Neon's pooled
-// URL) it would need its own direct URL.
+// LISTEN needs a direct connection: a transaction pooler (e.g. Neon's pooled URL) drops it.
+// So DIRECT_URL when set (deployed), else DATABASE_URL (local Postgres is direct already).
 
 import { Client } from "pg";
 
@@ -23,7 +23,9 @@ const subscribers = (shared.liveSubscribers ??= new Map());
 function listen(): Promise<Client> {
   if (shared.liveConnection) return shared.liveConnection;
 
-  const client = new Client({ connectionString: process.env.DATABASE_URL });
+  const client = new Client({
+    connectionString: process.env.DIRECT_URL || process.env.DATABASE_URL,
+  });
   const connection = client
     .connect()
     .then(() => client.query("LISTEN notification_changed"))
