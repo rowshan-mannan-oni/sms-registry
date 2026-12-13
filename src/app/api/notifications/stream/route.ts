@@ -39,7 +39,10 @@ export const GET = apiHandler("SIGNED_IN", async (request, { session }) => {
   };
 
   // Before the response starts, so a database failure is an ordinary error response.
-  const unsubscribe = await subscribe(session.userId, { changed: () => send(CHANGED), lost: close });
+  const unsubscribe = await subscribe(session.userId, {
+    changed: () => send(CHANGED),
+    lost: close,
+  });
 
   const stream = new ReadableStream<Uint8Array>({
     start(c) {
