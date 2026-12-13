@@ -928,7 +928,9 @@ async function main() {
         ],
       });
     },
-    { timeout: 30_000 },
+    // Generous: seeding the deployed site runs from a laptop to a remote database that may be
+    // waking up, and uploads each placeholder PDF to Blob inside the transaction.
+    { maxWait: 30_000, timeout: 300_000 },
   );
 
   await printSummary();
