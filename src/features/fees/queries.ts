@@ -57,10 +57,13 @@ export type StudentAccount = Awaited<ReturnType<typeof getStudentAccount>>;
  * shortcut: each candidate's account is summarised in the app (one query, no N+1);
  * fine for a few thousand students. Move the sums into SQL if the list gets slow.
  */
-export async function listOverdueAccounts(today: Date = todayInLondon()) {
+export async function listOverdueAccounts(today: Date = todayInLondon(), studentIds?: string[]) {
   const students = await db.student.findMany({
-    // Only students with a charge already past due can be overdue.
-    where: { feeCharges: { some: { amountPence: { gt: 0 }, dueDate: { lt: today } } } },
+    // Only students with a charge already past due can be overdue; `studentIds` narrows it.
+    where: {
+      ...(studentIds && { id: { in: studentIds } }),
+      feeCharges: { some: { amountPence: { gt: 0 }, dueDate: { lt: today } } },
+    },
     select: {
       id: true,
       studentNumber: true,
