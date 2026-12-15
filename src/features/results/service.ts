@@ -225,7 +225,12 @@ export async function publishMarks(assessmentId: string, seenAt: Date, decidedBy
     // would give that away.
     // shortcut: lifting a fee hold later doesn't notify; the mark simply appears.
     const held = new Set(
-      (await listOverdueAccounts())
+      (
+        await listOverdueAccounts(
+          todayInLondon(),
+          marks.map((m) => m.studentId),
+        )
+      )
         .filter((s) => feeHoldApplies(true, s.feeHoldWaivedAt))
         .map((s) => s.id),
     );
