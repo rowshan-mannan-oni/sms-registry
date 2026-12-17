@@ -67,6 +67,13 @@ const programmes = [
     homeFeePence: 953_500,
     internationalFeePence: 1_780_000,
   },
+  {
+    code: "MSC-SE",
+    name: "MSc Software Engineering",
+    durationYears: 1,
+    homeFeePence: 1_150_000,
+    internationalFeePence: 2_300_000,
+  },
 ] as const;
 
 type ProgrammeCode = (typeof programmes)[number]["code"];
@@ -77,6 +84,10 @@ const modules = [
   { code: "DS7001", title: "Machine Learning", programme: "MSC-DS", credits: 60 },
   { code: "DS7002", title: "Data Ethics and Governance", programme: "MSC-DS", credits: 15 },
   { code: "BM4001", title: "Principles of Management", programme: "BA-BM", credits: 15 },
+  // Finished last session: every assessment marked, so its graduate has a full degree result.
+  { code: "SE7001", title: "Software Architecture", programme: "MSC-SE", credits: 30 },
+  { code: "SE7002", title: "Secure Software Development", programme: "MSC-SE", credits: 30 },
+  { code: "SE7003", title: "Dissertation", programme: "MSC-SE", credits: 60 },
 ] as const;
 
 type ModuleCode = (typeof modules)[number]["code"];
@@ -145,6 +156,35 @@ const assessments = {
     title: "Coursework 3: Query Optimisation",
     deadline: 35,
     status: "DRAFT",
+  },
+  // MSc Software Engineering, last session: all closed, weights add up to 100% per module.
+  seArchReport: {
+    module: "SE7001",
+    weight: 50,
+    title: `Architecture Design Report (${previousSession})`,
+    deadline: -330,
+    status: "CLOSED",
+  },
+  seArchExam: {
+    module: "SE7001",
+    weight: 50,
+    title: `Architecture Written Exam (${previousSession})`,
+    deadline: -300,
+    status: "CLOSED",
+  },
+  seSecureProject: {
+    module: "SE7002",
+    weight: 100,
+    title: `Secure Web Application Project (${previousSession})`,
+    deadline: -270,
+    status: "CLOSED",
+  },
+  seDissertation: {
+    module: "SE7003",
+    weight: 100,
+    title: `Dissertation (${previousSession})`,
+    deadline: -150,
+    status: "CLOSED",
   },
 } satisfies Record<
   string,
@@ -251,6 +291,28 @@ const students: SeedStudent[] = [
       { amountPence: 1_225_000, daysAgo: 300, reference: "SPN-24-0388", method: "SPONSOR" },
     ],
     marks: [{ assessment: "dsDissertation", score: 70, status: "PUBLISHED" }],
+  },
+  {
+    // Graduate: completed last session, paid in full, every mark published. Full degree
+    // result from all 120 credits: modules 70, 75, 78 → 75, Distinction.
+    fullName: "Hannah Brooks",
+    dateOfBirth: "1999-10-05",
+    programme: "MSC-SE",
+    feeStatus: "HOME",
+    intakeYear: thisYear - 1,
+    academicYear: previousSession,
+    enrolledDaysAgo: 450,
+    history: [{ to: "COMPLETED", daysAgo: 90 }],
+    tuition: [{ academicYear: previousSession, dueIn: -420 }],
+    payments: [
+      { amountPence: 1_150_000, daysAgo: 410, reference: "SLC-PG-560219", method: "STUDENT_LOAN" },
+    ],
+    marks: [
+      { assessment: "seArchReport", score: 72, status: "PUBLISHED" },
+      { assessment: "seArchExam", score: 68, status: "PUBLISHED", changedFrom: 66 },
+      { assessment: "seSecureProject", score: 75, status: "PUBLISHED" },
+      { assessment: "seDissertation", score: 78, status: "PUBLISHED" },
+    ],
   },
   {
     // Second-year student: two sessions of tuition, both paid. Results published.
@@ -464,6 +526,12 @@ type SeedSubmission = { assessment: AssessmentKey; hours: number; attempts?: num
 
 const submissions: Record<string, SeedSubmission[]> = {
   "Daniel Okafor": [{ assessment: "dsDissertation", hours: -30, file: "Dissertation_final.pdf" }],
+  "Hannah Brooks": [
+    { assessment: "seArchReport", hours: -40, file: "Architecture report - H Brooks.pdf" },
+    { assessment: "seArchExam", hours: -2, file: "Exam script.pdf" },
+    { assessment: "seSecureProject", hours: -5, attempts: 2, file: "Secure app report v2.pdf" },
+    { assessment: "seDissertation", hours: -72, file: "Brooks_dissertation_final.pdf" },
+  ],
   "Amelia Clarke": [
     { assessment: "csPortfolio", hours: -50, file: "Algorithms portfolio.pdf" },
     { assessment: "csSqlTest", hours: -1, file: "sql-practical.pdf" },
@@ -531,6 +599,15 @@ const staff = [
 ] as const;
 
 // ─── Seeding ────────────────────────────────────────────────────────────────
+
+/**
+ * Days from today a mark was entered. This session's: 8 days ago (the notifications below
+ * match). Last session's: two weeks after the deadline, so they predate the student completing.
+ */
+function markedOn(assessment: AssessmentKey): number {
+  const due = assessments[assessment].deadline;
+  return due < -100 ? due + 14 : -8;
+}
 
 function emailFor(fullName: string): string {
   return `${fullName
@@ -749,7 +826,7 @@ async function main() {
                 status: m.status,
                 withheldReason: m.withheld,
                 // Withheld marks had been published first.
-                publishedAt: m.status === "DRAFT" ? null : officeHours(-5),
+                publishedAt: m.status === "DRAFT" ? null : officeHours(markedOn(m.assessment) + 3),
                 // The academic marked and published it; the Registry officer withheld it.
                 enteredById: staffIds[1],
                 decidedById: { DRAFT: null, PUBLISHED: staffIds[1], WITHHELD: changedById }[
@@ -757,9 +834,9 @@ async function main() {
                 ],
                 // The exam board met the day before publishing; the Registry recorded it.
                 ...((m.status !== "DRAFT" || m.signedOff) && {
-                  signedOffAt: officeHours(-6),
+                  signedOffAt: officeHours(markedOn(m.assessment) + 2),
                   signedOffById: changedById,
-                  boardDate: day(-6),
+                  boardDate: day(markedOn(m.assessment) + 2),
                 }),
               })),
             },
@@ -795,6 +872,7 @@ async function main() {
         for (const m of s.marks ?? []) {
           const key = { studentId: student.id, assessmentId: assessmentIds.get(m.assessment)! };
           const entered = m.changedFrom ?? m.score;
+          const t = markedOn(m.assessment);
           await tx.markEvent.createMany({
             data: [
               {
@@ -802,7 +880,7 @@ async function main() {
                 action: "ENTERED",
                 toScore: entered,
                 actorId: staffIds[1],
-                at: officeHours(-8),
+                at: officeHours(t),
               },
               ...(m.changedFrom !== undefined
                 ? [
@@ -812,7 +890,7 @@ async function main() {
                       fromScore: entered,
                       toScore: m.score,
                       actorId: staffIds[1],
-                      at: officeHours(-7),
+                      at: officeHours(t + 1),
                     },
                   ]
                 : []),
@@ -821,9 +899,9 @@ async function main() {
                     {
                       ...key,
                       action: "SIGNED_OFF" as const,
-                      boardDate: day(-6),
+                      boardDate: day(t + 2),
                       actorId: changedById,
-                      at: officeHours(-6),
+                      at: officeHours(t + 2),
                     },
                   ]
                 : []),
@@ -833,7 +911,7 @@ async function main() {
                       ...key,
                       action: "PUBLISHED" as const,
                       actorId: staffIds[1],
-                      at: officeHours(-5),
+                      at: officeHours(t + 3),
                     },
                   ]
                 : []),
@@ -844,7 +922,7 @@ async function main() {
                       action: "WITHHELD" as const,
                       withheldReason: m.withheld!,
                       actorId: changedById,
-                      at: officeHours(-3),
+                      at: officeHours(t + 5),
                     },
                   ]
                 : []),

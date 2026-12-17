@@ -16,6 +16,11 @@ export const DEMO_ACCOUNTS = [
     note: "Student with overdue fees",
   },
   { email: "amelia.clarke@uni.example", name: "Amelia Clarke", note: "Student, fully paid" },
+  {
+    email: "hannah.brooks@uni.example",
+    name: "Hannah Brooks",
+    note: "Graduate: full degree result",
+  },
 ] as const;
 
 export type DemoAccount = (typeof DEMO_ACCOUNTS)[number];
